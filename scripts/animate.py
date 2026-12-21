@@ -43,20 +43,20 @@ def main() -> None:
     parser.add_argument("--dpi", type=int, default=150, help="figure is 12 x 6.4 in, so dpi must give even pixel sizes")
     args = parser.parse_args()
 
-    R = np.load(args.result)
-    mode = str(R["mode"])
-    x, t, u_ref, u_pred = R["x"], R["t"], R["u_ref"], R["u_pred"]       # u_*: (n_t, n_x)
+    result = np.load(args.result)
+    mode = str(result["mode"])
+    x, t, u_ref, u_pred = result["x"], result["t"], result["u_ref"], result["u_pred"]       # u_*: (n_t, n_x)
     err = np.abs(u_pred - u_ref)
     rel_err_t = np.linalg.norm(u_pred - u_ref, axis=1) / np.linalg.norm(u_ref, axis=1)
 
     # ---- subtitle ---------------------------------------------------------------------
     if mode == "discovery":
-        parts = [f"{n}: learned {float(R['final_' + n]):.3g} (true {float(R['true_' + n]):.3g})"
-                 for n in map(str, R["learn"])]
-        subtitle = f"Data-driven discovery, {float(R['noise']) * 100:g} % noise  |  " + ",  ".join(parts)
+        parts = [f"{n}: learned {float(result['final_' + n]):.3g} (true {float(result['true_' + n]):.3g})"
+                 for n in map(str, result["learn"])]
+        subtitle = f"Data-driven discovery, {float(result['noise']) * 100:g} % noise  |  " + ",  ".join(parts)
     else:
         subtitle = "Data-driven solution (forward problem)"
-    subtitle += f"  |  sample {int(R['sample'])}, seed {int(R['seed'])}, rel. $L_2$ error {float(R['error_u']):.2e}"
+    subtitle += f"  |  sample {int(result['sample'])}, seed {int(result['seed'])}, rel. $L_2$ error {float(result['error_u']):.2e}"
 
     # ---- figure -----------------------------------------------------------------------
     fig = plt.figure(figsize=(12, 6.4))

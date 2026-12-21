@@ -203,6 +203,7 @@ diffusion_sorption_pinn/
     ├── pinn_core.py             shared PINN class (network, residual, Adam + L-BFGS-B loop with tqdm)
     ├── train_solution.py        (A) data-driven solution
     ├── train_discovery.py       (B) data-driven discovery
+    ├── live_plot.py             live window during training (--live): loss, error, learned parameters
     ├── plot_results.py          static figure of a result (heatmap, slices, loss / parameter curves)
     └── animate.py               MP4: soil cross-section, reference vs. PINN prediction
 ```
@@ -264,7 +265,23 @@ Each file contains the reference, the prediction on the full grid, the training 
 Progress is shown with `tqdm` (Adam phase, then L-BFGS-B phase). **Ctrl-C** stops the current phase and
 keeps the current weights, so a long L-BFGS-B run can be cut short and the result is still saved.
 Useful options: `--n_adam` (default 5000), `--maxiter` (L-BFGS-B, default 50000, as in the repo),
-`--depth` / `--width` (default 5 × 50), and `--n0 --nb --nf` (A) or `--n_u` (B).
+`--depth` / `--width` (default 5 × 50), and `--n_initial --n_boundary --n_collocation` (A, paper: $N_0, N_b, N_f$)
+or `--n_data` (B, paper: $N_u$).
+
+**Live monitor.** With `--live` a window opens during training and shows the loss terms, the relative $L_2$ error
+against the reference solution and, for (B), learned / true value of every learned parameter. It is refreshed every
+`--live_every` iterations (default 100) and saved as `figures/{result name}_training.png` at the end; close the
+window to exit. The reference is used only for this display, never in the loss.
+
+```bash
+uv run scripts/train_solution.py --live
+uv run scripts/train_discovery.py --live --live_every 50
+```
+
+**Names in the code vs. the paper.** The loss terms are called `initial`, `boundary`, `physics` (A) and `data`,
+`physics` (B), i.e. $\mathrm{MSE}_0, \mathrm{MSE}_b, \mathrm{MSE}_f$ and $\mathrm{MSE}_u, \mathrm{MSE}_f$ in the paper.
+The repo's `X_star`, `u_star`, `Exact`, `lb`, `ub` are `X_grid`, `u_grid`, `u_ref`, `lower_bound`, `upper_bound` here;
+method names (`net_u`, `net_f`, `neural_net`, …) are kept from the repo.
 
 **Two kinds of seeds.** `--sample` selects *which simulation* of the data set is the reference (0…9999; they
 differ in the initial value $u_0$). `--seed` is the *training seed* (weight initialisation and sampling of the

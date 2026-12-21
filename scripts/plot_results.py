@@ -26,10 +26,10 @@ def main() -> None:
     parser.add_argument("result", help="results/*.npz written by train_solution.py or train_discovery.py")
     args = parser.parse_args()
 
-    R = np.load(args.result)
-    mode = str(R["mode"])
-    x, t, Exact, U_pred = R["x"], R["t"], R["u_ref"], R["u_pred"]
-    X_train = R["X_train"]                                   # columns: x, t [s]
+    result = np.load(args.result)
+    mode = str(result["mode"])
+    x, t, u_ref, u_pred = result["x"], result["t"], result["u_ref"], result["u_pred"]   # u_*: (n_t, n_x)
+    X_train = result["X_train"]                                   # columns: x, t [s]
 
     fig = plt.figure(figsize=(11, 10))
 
@@ -38,12 +38,12 @@ def main() -> None:
     gs0.update(top=0.95, bottom=0.68, left=0.1, right=0.9)
     ax = plt.subplot(gs0[:, :])
 
-    h = ax.imshow(U_pred.T, interpolation='nearest', cmap='rainbow',
+    image = ax.imshow(u_pred.T, interpolation='nearest', cmap='rainbow',
                   extent=[t.min(), t.max(), x.max(), x.min()],      # depth x pointing downwards
                   origin='upper', aspect='auto', vmin=0, vmax=1)
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.05)
-    fig.colorbar(h, cax=cax)
+    fig.colorbar(image, cax=cax)
 
     ax.plot(X_train[:, 1], X_train[:, 0], 'kx', label='Data (%d points)' % X_train.shape[0],
             markersize=3, alpha=0.6, clip_on=False)
@@ -57,16 +57,16 @@ def main() -> None:
     ax.set_xlabel('time $t$ [s]')
     ax.set_ylabel('depth $x$ [m]')
     ax.legend(frameon=False, loc='lower right')
-    ax.set_title(f'Prediction u(t,x) ({mode}, sample {int(R["sample"])}, seed {int(R["seed"])}), '
-                 f'relative $L_2$ error {float(R["error_u"]):.2e}', fontsize=10)
+    ax.set_title(f'Prediction u(t,x) ({mode}, sample {int(result["sample"])}, seed {int(result["seed"])}), '
+                 f'relative $L_2$ error {float(result["error_u"]):.2e}', fontsize=10)
 
     ####### Row 1: u(t,x) slices ##################
     gs1 = gridspec.GridSpec(1, 3)
     gs1.update(top=0.60, bottom=0.36, left=0.08, right=0.95, wspace=0.35)
     for j, i in enumerate(idx):
         ax = plt.subplot(gs1[0, j])
-        ax.plot(x, Exact[i, :], 'b-', linewidth=2, label='Exact')
-        ax.plot(x, U_pred[i, :], 'r--', linewidth=2, label='Prediction')
+        ax.plot(x, u_ref[i, :], 'b-', linewidth=2, label='u_ref')
+        ax.plot(x, u_pred[i, :], 'r--', linewidth=2, label='Prediction')
         ax.set_xlabel('depth $x$ [m]')
         ax.set_ylabel('$u(t,x)$')
         ax.set_title(f'$t = {t[i]:.0f}$ s', fontsize=10)
@@ -76,30 +76,31 @@ def main() -> None:
             ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.25), ncol=2, frameon=False)
 
     ####### Row 2: training curves ##################
-    it, phase = R["hist_it"], R["hist_phase"]
+    iteration, phase = result["history_iteration"], result["history_phase"]   # phase 0 = Adam, 1 = L-BFGS-B
     gs2 = gridspec.GridSpec(1, 2)
     gs2.update(top=0.20, bottom=0.05, left=0.08, right=0.95, wspace=0.3)
 
     ax = plt.subplot(gs2[0, 0])
-    for key in [k for k in R.files if k.startswith("hist_") and k[5:] in ("loss", "ic", "bc", "u", "f")]:
-        ax.semilogy(it, R[key], label=key[5:], linewidth=2 if key == "hist_loss" else 1)
+    loss_names = ("loss", "initial", "boundary", "data", "physics")     # total loss and its terms
+    for name in [n for n in loss_names if f"history_{n}" in result.files]:
+        ax.semilogy(iteration, result[f"history_{name}"], label=name, linewidth=2 if name == "loss" else 1)
     if (phase == 1).any():
-        ax.axvline(it[phase == 1][0], color='gray', linestyle=':', label='Adam -> L-BFGS-B')
+        ax.axvline(iteration[phase == 1][0], color='gray', linestyle=':', label='Adam -> L-BFGS-B')
     ax.set_xlabel('iteration')
     ax.set_ylabel('loss')
     ax.legend(frameon=False, fontsize=8)
 
     ax = plt.subplot(gs2[0, 1])
     if mode == "discovery":
-        for name in [str(n) for n in R["learn"]]:
-            true = float(R[f"true_{name}"])
-            ax.semilogy(it, R[f"hist_{name}"] / true, label=f"{name} (true: {true:g})")
+        for name in [str(n) for n in result["learn"]]:
+            true = float(result[f"true_{name}"])
+            ax.semilogy(iteration, result[f"history_{name}"] / true, label=f"{name} (true: {true:g})")
         ax.axhline(1.0, color='k', linestyle='--', linewidth=1)
         ax.set_ylabel('learned / true value')
         ax.set_xlabel('iteration')
         ax.legend(frameon=False, fontsize=8)
     else:
-        ax.plot(t, np.linalg.norm(Exact - U_pred, axis=1) / np.linalg.norm(Exact, axis=1), 'k-')
+        ax.plot(t, np.linalg.norm(u_ref - u_pred, axis=1) / np.linalg.norm(u_ref, axis=1), 'k-')
         ax.set_ylabel('relative $L_2$ error at time $t$')
         ax.set_xlabel('time $t$ [s]')
         ax.set_yscale('log')
