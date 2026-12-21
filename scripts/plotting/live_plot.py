@@ -7,12 +7,11 @@ Panels
 
 The reference solution is used here only for monitoring. It never enters the loss.
 The window is refreshed every `every` iterations (predicting on the evaluation grid costs time).
-At the end the figure is saved as PNG.
+The recorded error curve is stored in the result file; plot_training.py turns the run into an
+animation (MP4 + GIF) of this monitor.
 
 Used by train_solution.py and train_discovery.py via the option --live.
 """
-
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -66,14 +65,16 @@ def value_label(ax):
 
 
 class LivePlot:
-    def __init__(self, X_eval, u_eval, learned=(), true_values=None, every=100, title=""):
+    def __init__(self, X_eval, u_eval, learned=(), true_values=None, every=100, title="", interactive=True):
         """
         X_eval      points (x, t_hat) at which the error is evaluated, shape (N, 2)
         u_eval      reference values at these points, shape (N, 1)
         learned     names of the learned parameters, e.g. ("D", "k_f"); empty for the solution problem
         true_values dict with the true parameter values (for the ratio learned / true)
         every       refresh interval in iterations
+        interactive False: no window, used by plot_training.py to animate a finished run
         """
+        self.interactive = interactive
         self.X_eval, self.u_eval = X_eval, u_eval
         self.learned, self.true_values = learned, true_values or {}
         self.every = every
@@ -84,10 +85,12 @@ class LivePlot:
         self.params: dict = {name: [] for name in learned}
         self.lbfgs_start = None  # iteration at which L-BFGS-B starts
 
-        plt.ion()  # interactive mode: the window updates without blocking
+        if interactive:
+            plt.ion()  # interactive mode: the window updates without blocking
         n_panels = 3 if learned else 2
         self.fig, self.axes = plt.subplots(1, n_panels, figsize=(5.2 * n_panels, 4.4), layout="constrained")
         self.fig.set_facecolor("white")
+        self.fig.get_layout_engine().set(wspace=0.06)  # room between a value label and the next panel title
         self.fig.suptitle(title, fontsize=13, color=INK)
 
         # Panel 1: loss terms (lines are created on the first update, when the term names are known)
@@ -137,7 +140,8 @@ class LivePlot:
             )
             self.param_text = value_label(ax_param)
 
-        plt.show(block=False)
+        if interactive:
+            plt.show(block=False)
 
     def _mark_lbfgs_start(self, iteration):
         """Dotted line where Adam ends and L-BFGS-B begins, with the phase names at the top."""
@@ -148,10 +152,13 @@ class LivePlot:
             ax.text(iteration, 0.98, " Adam ", transform=top, ha="right", va="top", fontsize=8, color=INK_MUTED)
 
     def update(self, model, entry: dict, iteration: int, phase: int) -> None:
-        """Add one point to every curve and redraw. Called from PhysicsInformedNN.train()."""
+        """Evaluate the error of the current network and add one point. Called from PhysicsInformedNN.train()."""
         u_pred = model.predict(self.X_eval)
         error = np.linalg.norm(self.u_eval - u_pred) / np.linalg.norm(self.u_eval)
+        self.add_point(entry, iteration, phase, error)
 
+    def add_point(self, entry: dict, iteration: int, phase: int, error: float, draw: bool = True) -> None:
+        """Add one point to every curve (error may be NaN if it was not recorded) and redraw."""
         self.iterations.append(iteration)
         self.errors.append(error)
         for name, value in entry.items():
@@ -186,7 +193,7 @@ class LivePlot:
         for name, line in self.loss_lines.items():
             line.set_data(self.iterations, self.losses[name])
         self.error_line.set_data(self.iterations, self.errors)
-        self.error_text.set_text(f"{100 * error:.2f} %")
+        self.error_text.set_text(f"{100 * error:.2f} %" if np.isfinite(error) else "")
         self.loss_text.set_text(f"{self.losses['loss'][-1]:.2e}")  # current total loss
         for name, line in self.param_lines.items():
             line.set_data(self.iterations, self.params[name])
@@ -204,14 +211,33 @@ class LivePlot:
                 ax.set_ylim(min(low, 0.8), max(high, 1.25))
             ax.set_xlim(0, max(iteration, self.every) * 1.03)  # x always from 0 to the current iteration
 
-        self.fig.canvas.draw_idle()
-        plt.pause(0.001)  # let the GUI process the redraw
+        if draw and self.interactive:
+            self.fig.canvas.draw_idle()
+            plt.pause(0.001)  # let the GUI process the redraw
 
-    def finish(self, path: Path) -> None:
-        """Save the final state of the monitor and keep the window open until it is closed."""
-        path.parent.mkdir(exist_ok=True)
-        self.fig.savefig(path, dpi=150)
-        print(f"saved {path}")
-        print("Close the live window to exit.")
-        plt.ioff()
-        plt.show()
+    def prepare_replay(self, error_recorded: bool) -> None:
+        """Set-up for plot_training.py: no point markers (too many points) and, if no error curve
+        was recorded, a note instead of an empty error panel."""
+        for line in [self.error_line, *self.param_lines.values()]:
+            line.set_marker("")
+        if not error_recorded:
+            ax = self.axes[1]
+            ax.set_yscale("linear")
+            ax.set_yticks([])
+            ax.grid(False)
+            ax.text(0.5, 0.5, "error curve not recorded\n(only saved for runs trained with --live)",
+                    transform=ax.transAxes, ha="center", va="center", fontsize=10, color=INK_MUTED)  # fmt: skip
+
+    def arrays(self) -> dict:
+        """Recorded error curve, stored in the result file so that plot_training.py can rebuild this figure."""
+        return {"monitor_iteration": np.array(self.iterations), "monitor_error": np.array(self.errors)}
+
+    def finish(self, close: bool = False) -> None:
+        """Keep the live window open until it is closed, or close it at once with close=True
+        (used by --live_close, so that batch runs continue). Without a GUI backend it returns at once."""
+        if close:
+            plt.close(self.fig)
+        elif self.interactive and plt.get_backend().lower() != "agg":
+            print("Close the live window to exit.")
+            plt.ioff()
+            plt.show()

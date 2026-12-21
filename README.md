@@ -194,19 +194,24 @@ diffusion_sorption_pinn/
 ├── data/
 │   ├── 1D_diff-sorp_NA_NA.h5    full PDEBench file (4.2 GB)
 │   └── diff_sorp_sample0.npz    one extracted simulation (created on demand for other samples)
-├── results/                     written by the training scripts (one .npz per run)
-├── figures/                     plots and animations (MP4 + GIF)
+├── results/                     written by the training scripts (one .npz per run; not in git)
+├── figures/                     reference plots; figures and animations of runs (not in git)
 └── scripts/
     ├── inspect_dataset.py       print the HDF5 structure and a summary of the samples
     ├── extract_sample.py        extract one simulation to .npz and plot it
-    ├── plot_3d.py               3D surface plot of an extracted sample
     ├── pinn_core.py             shared PINN class (network, residual, Adam + L-BFGS-B loop with tqdm)
     ├── train_solution.py        (A) data-driven solution
     ├── train_discovery.py       (B) data-driven discovery
-    ├── live_plot.py             live window during training (--live): loss, error, learned parameters
-    ├── plot_results.py          static figure: heatmap, slices, loss, L2 error over t, learned vs. true parameters
-    └── animate.py               MP4 + GIF: soil cross-section, reference vs. PINN, error over time
+    └── plotting/
+        ├── live_plot.py         live window during training (--live): loss, error, learned parameters
+        ├── plot_training.py     MP4 + GIF of the training (the live window replayed from a result file)
+        ├── plot_results.py      static figure: heatmap, slices, loss, L2 error over t, learned vs. true parameters
+        ├── animate.py           MP4 + GIF: soil cross-section, reference vs. PINN, error over time
+        └── plot_3d.py           3D surface plot of an extracted sample
 ```
+
+`results/` and the figures/animations built from them (`figures/*_seed*`) are listed in `.gitignore`;
+they can be rebuilt at any time with the scripts below. Only the two reference plots of the data are versioned.
 
 ## 6. Usage
 
@@ -223,7 +228,7 @@ md5 data/1D_diff-sorp_NA_NA.h5                # expect 9d466d1213065619d087319e1
 
 uv run scripts/inspect_dataset.py data/1D_diff-sorp_NA_NA.h5
 uv run scripts/extract_sample.py --index 0    # another simulation: --index N
-uv run scripts/plot_3d.py --index 0           # 3D surface; --show opens a rotatable window,
+uv run scripts/plotting/plot_3d.py --index 0  # 3D surface; --show opens a rotatable window,
                                               # --elev / --azim change the camera angle
 ```
 
@@ -241,10 +246,10 @@ uv run scripts/train_solution.py
 uv run scripts/train_discovery.py
 #   -> results/discovery_sample0_seed1234_D_noise0.npz
 
-# static figure and animation (MP4 + GIF) from any result file
-uv run scripts/plot_results.py results/solution_sample0_seed1234.npz          # -> figures/solution_sample0_seed1234.png
-uv run scripts/animate.py      results/solution_sample0_seed1234.npz          # -> figures/solution_sample0_seed1234.mp4 / .gif
-uv run scripts/animate.py      results/discovery_sample0_seed1234_D_noise0.npz   # --format mp4|gif|both --fps 20 --dpi 150
+# figures and animations from any result file (--format mp4|gif|both for the animations)
+uv run scripts/plotting/plot_results.py  results/solution_sample0_seed1234.npz   # -> figures/solution_sample0_seed1234.png
+uv run scripts/plotting/animate.py       results/solution_sample0_seed1234.npz   # -> figures/solution_sample0_seed1234.mp4 / .gif
+uv run scripts/plotting/plot_training.py results/solution_sample0_seed1234.npz   # -> figures/solution_sample0_seed1234_training.mp4 / .gif
 
 # all options
 uv run scripts/train_solution.py --help
@@ -255,12 +260,12 @@ the whole pipeline in one to two minutes. The result is inaccurate, and the full
 
 ```bash
 uv run scripts/train_solution.py --n_adam 500 --maxiter 500
-uv run scripts/animate.py results/solution_sample0_seed1234.npz
+uv run scripts/plotting/animate.py results/solution_sample0_seed1234.npz
 ```
 
 Result file names: `solution_sample{S}_seed{R}.npz` and `discovery_sample{S}_seed{R}_{learn}_noise{N}.npz`.
-Each file contains the reference, the prediction on the full grid, the training points, the loss history
-(and the learned parameters for (B)).
+Each file contains the reference, the prediction on the full grid, the training points, the loss history,
+the learned parameters for (B) and, for runs with `--live`, the error curve over the iterations.
 
 Progress is shown with `tqdm` (Adam phase, then L-BFGS-B phase). **Ctrl-C** stops the current phase and
 keeps the current weights, so a long L-BFGS-B run can be cut short and the result is still saved.
@@ -270,8 +275,11 @@ or `--n_data` (B, paper: $N_u$).
 
 **Live monitor.** With `--live` a window opens during training and shows the loss terms, the relative $L_2$ error
 against the reference solution and, for (B), learned / true value of every learned parameter. It is refreshed every
-`--live_every` iterations (default 100) and saved as `figures/{result name}_training.png` at the end; close the
-window to exit. The reference is used only for this display, never in the loss.
+`--live_every` iterations (default 100); close the window at the end to exit, or add `--live_close` to close it
+automatically (useful when several runs are started one after another). The reference is used only for this
+display, never in the loss. The error curve is stored in the result file, and `plotting/plot_training.py` replays the
+whole training as MP4 + GIF. For runs without `--live` the error panel of that animation stays empty. Without a GUI
+(e.g. `MPLBACKEND=Agg`) `--live` opens no window but still records the error curve.
 
 ```bash
 uv run scripts/train_solution.py --live
@@ -286,17 +294,17 @@ method names (`net_u`, `net_f`, `neural_net`, …) are kept from the repo.
 **Two kinds of seeds.** `--sample` selects *which simulation* of the data set is the reference (0…9999; they
 differ in the initial value $u_0$). `--seed` is the *training seed* (weight initialisation and sampling of the
 points). Both are part of the result file name, so runs with a different sample or seed do not overwrite each other
-(a run with the same values does). `plot_results.py` / `animate.py` need no changes: they only read the result file. A sample that has not been
-extracted yet is read from the HDF5 file automatically.
+(a run with the same values does). The plotting scripts need no changes: they only read the result file.
+A sample that has not been extracted yet is read from the HDF5 file automatically.
 
 **Code style.** The code is formatted and linted with [ruff](https://docs.astral.sh/ruff/) (dev dependency,
 settings in `pyproject.toml`): `uv run ruff format scripts` and `uv run ruff check scripts`.
 
-**Animation.** `animate.py` works for both problems and writes an MP4 and a GIF (`--format` selects one of them).
+**Animation.** `plotting/animate.py` works for both problems and writes an MP4 and a GIF (`--format` selects one of them).
 Panels: reference and PINN prediction as soil columns, the signed error PINN − reference (red: PINN too high,
 blue: too low), the current profile $u(x)$ and the relative $L_2$ error of the trained PINN at each simulation time $t$, with a marker
 at the current time. All panels show the final, trained network; the training progress over the iterations is in
-`figures/*_training.png` (`--live`) and in the bottom row of the static figure.
+the training animation (`plotting/plot_training.py`) and in the bottom row of the static figure.
 The error colour scale is the 99th percentile of |error| without $t = 0$: there, initial and surface value do not
 match, and the few large errors at that corner would otherwise wash out every later frame. Larger values are clipped.
 
@@ -327,20 +335,26 @@ Steps 11–13 = stopping, prediction on the full grid and error against the refe
 - $u$ is clipped at $10^{-6}$ inside $R(u)$ (the network can output small negative values, and $u^{n_f-1}$ would be NaN).
 - Defaults follow Sec. 3 (5 hidden layers × 50 neurons) rather than the 8 × 20 network of the Burgers example.
 
-**Expected run time** (CPU, float64, measured for a single loss + gradient evaluation with the defaults):
-about 70 ms for (A) and 17 ms for (B). That gives roughly 6 min (A) / 1.5 min (B) for 5,000 Adam iterations, and up to
-about 1 h (A) / 15 min (B) if L-BFGS-B uses all 50,000 function evaluations (`maxfun`, as in the repo). Ctrl-C ends a phase early.
+**Run time** (CPU, float64, default settings): one loss + gradient evaluation takes about 70 ms for (A) and 17 ms
+for (B). Measured full runs (5,000 Adam iterations, then L-BFGS-B until `maxfun` = 50,000 function evaluations, as in
+the repo): **about 62 min for (A) and 18 min for (B)**. Ctrl-C ends a phase early.
 
 **Identifiability in (B):** with $D$ and $k_f$ both unknown, the equation only sees $D / R(u)$ with
 $R(u) = 1 + 2.16 u^{-0.126}$ (true values). Since the second term dominates ($R \approx 3$–$7$), scaling $D$ and $k_f$
 by the same factor changes $D/R$ only a little. The two parameters are therefore only weakly identifiable: expect
 `--learn D` to work best, `D_kf` and `D_kf_nf` to need clean data, more points and longer training.
 
-**Not verified yet:** the scripts were checked piece by piece (autodiff derivatives against finite differences,
-loss and gradients for all variants, the Adam/L-BFGS-B loop on a toy problem, plots and MP4 on synthetic data),
-but a full training run has **not** been performed. How well the PINN converges, in particular near the corners
-$t \approx 0$, $x \in \lbrace 0, 1 \rbrace$, still has to be seen. If $\mathrm{MSE}_f$ stays large, try more Adam iterations,
-more collocation points, or denser collocation points near $t = 0$ and $x = 0$.
+**Results of the first full runs** (sample 0, seed 1234, default settings):
+
+| Run | Relative $L_2$ error of $u$ | Learned parameter |
+|---|---|---|
+| (A) solution | 2.05 % | – |
+| (B) discovery of $D$, no noise | 1.40 % | $D = 5.017 \cdot 10^{-4}$ (error 0.33 %) |
+| (B) discovery of $D$, 1 % noise | 1.05 % | $D = 5.037 \cdot 10^{-4}$ (error 0.74 %) |
+
+The largest errors occur near $t \approx 0$ at the surface, where initial and boundary value do not match.
+If $\mathrm{MSE}_f$ stays large in other settings, try more Adam iterations, more collocation points, or denser
+collocation points near $t = 0$ and $x = 0$.
 
 ## License
 

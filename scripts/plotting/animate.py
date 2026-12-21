@@ -20,7 +20,7 @@ Larger values are clipped (arrows on the colour bar).
 Requires ffmpeg (brew install ffmpeg) for both MP4 and GIF.
 
 Usage:
-    uv run scripts/animate.py results/solution_sample0_seed1234.npz [--format both] [--fps 20] [--dpi 150]
+    uv run scripts/plotting/animate.py results/solution_sample0_seed1234.npz [--format both] [--fps 20] [--dpi 150]
 Output:
     figures/{result name}.mp4 and/or figures/{result name}.gif
 """
@@ -39,7 +39,7 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.ticker import FuncFormatter
 from tqdm import tqdm
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent  # scripts/plotting/ -> project root
 
 # clean soil (dark brown) -> contaminated soil (bright yellow-green)
 SOIL = LinearSegmentedColormap.from_list("soil", ["#3b2314", "#7a4a21", "#c28a3a", "#e6d84a", "#b6ff3b"])

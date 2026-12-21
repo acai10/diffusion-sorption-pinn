@@ -6,7 +6,7 @@ for discovery, the learned parameters (learned vs. true value in the title and i
 Plain matplotlib is used instead of Utilities/plotting.py, which requires a LaTeX installation.
 
 Usage:
-    uv run scripts/plot_results.py results/solution_sample0_seed1234.npz
+    uv run scripts/plotting/plot_results.py results/solution_sample0_seed1234.npz
 Output:
     figures/{result name}.png
 """
@@ -20,7 +20,7 @@ import numpy as np
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent  # scripts/plotting/ -> project root
 
 
 def main() -> None:

@@ -27,7 +27,6 @@ import numpy as np
 import torch
 from pinn_core import (
     DEVICE,
-    ROOT,
     PhysicsInformedNN,
     add_common_args,
     gradients,
@@ -142,7 +141,7 @@ if __name__ == "__main__":
     # The error is evaluated on every 8th grid point to keep the refresh cheap.
     monitor = None
     if args.live:
-        from live_plot import LivePlot
+        from plotting.live_plot import LivePlot
 
         monitor = LivePlot(
             X_grid[::8],
@@ -182,7 +181,8 @@ if __name__ == "__main__":
         error_u=error_u,
         training_time=elapsed,
         device=str(DEVICE),
+        **(monitor.arrays() if monitor is not None else {}),  # error curve of --live
     )
 
     if monitor is not None:
-        monitor.finish(ROOT / "figures" / f"{stem}_training.png")
+        monitor.finish(close=args.live_close)

@@ -10,3 +10,10 @@ data/*.h5
 .DS_Store
 .idea/
 .vscode/
+
+# Local helper for long batch runs (not part of the repository)
+scripts/run_overnight.py
+
+# Training results and figures/animations built from them (regenerate with the scripts)
+results/
+figures/*_seed*

@@ -4,7 +4,7 @@ Reads data/diff_sorp_sample{INDEX}.npz (see extract_sample.py) and writes
 figures/diff_sorp_sample{INDEX}_3d.png.
 
 Usage:
-    uv run scripts/plot_3d.py [--index 0] [--elev 28] [--azim 35] [--show]
+    uv run scripts/plotting/plot_3d.py [--index 0] [--elev 28] [--azim 35] [--show]
 """
 
 import argparse
@@ -13,7 +13,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent.parent  # scripts/plotting/ -> project root
 
 
 def main() -> None:

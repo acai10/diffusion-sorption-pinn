@@ -79,6 +79,11 @@ def add_common_args(parser) -> None:
     parser.add_argument(
         "--live_every", type=int, default=100, help="refresh interval of the live window in iterations (multiple of 10)"
     )
+    parser.add_argument(
+        "--live_close",
+        action="store_true",
+        help="close the live window automatically when training is done (batch runs)",
+    )
 
 
 def load_sample(index: int) -> dict:
