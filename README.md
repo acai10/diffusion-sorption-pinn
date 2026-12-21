@@ -26,12 +26,12 @@ The result is a **concentration front that moves from the surface into the depth
 
 **PDE (nonlinear):**
 
-$$
+```math
 \frac{\partial u}{\partial t} = \frac{D}{R(u)}\,\frac{\partial^2 u}{\partial x^2},
 \qquad
 R(u) = 1 + \frac{1-\phi}{\phi}\,\rho_s\,k_f\,n_f\,u^{\,n_f-1},
 \qquad x \in (0, 1),\; t \in (0, 500]
-$$
+```
 
 | Symbol | Meaning | Value in the data |
 |---|---|---|
@@ -46,30 +46,30 @@ $$
 | $n_f$ | Freundlich exponent | $0.874$ |
 
 For example, $R(0.5) \approx 3.3$: the contaminant spreads about three times slower than without sorption.
-The nonlinearity enters through $u^{\,n_f - 1} = u^{-0.126}$. The smaller $u$ is, the larger $R$ becomes.
+The nonlinearity enters through $u^{ n_f - 1} = u^{-0.126}$. The smaller $u$ is, the larger $R$ becomes.
 (The generator evaluates $R$ at $u + 10^{-6}$ to avoid division by zero [4].)
 
 **Initial condition (constant):**
 
-$$
+```math
 u(0, x) = u_0
-$$
+```
 
 The soil starts clean or slightly contaminated. Each simulation draws $u_0$ uniformly from $[0, 0.2]$ [4].
 In the chosen sample, $u_0 = 0.1098$.
 
 **Boundary conditions (two different types):**
 
-$$
+```math
 \underbrace{u(t, 0) = 1}_{\text{Dirichlet: contaminant permanently at the surface}}
 \qquad
 \underbrace{u(t, 1) = D\, \partial_x u(t, 1)}_{\text{Robin: outflow at the bottom}}
-$$
+```
 
 Because $D$ is small, the Robin condition in practice means $u(t,1) \approx 0$. The contaminant drains out
 at the bottom, and a thin boundary layer forms there.
-(The PDEBench paper [2] writes $u = D\,\partial_x u$, while the generator code [4] sets the ghost cell to
-$D\,(u_{N-1} - u_N)/\Delta x \approx -D\,\partial_x u$. With $D = 5\cdot 10^{-4}$ both mean $u(t,1) \approx 0$; the PINN uses
+(The PDEBench paper [2] writes $u = D \partial_x u$, while the generator code [4] sets the ghost cell to
+$D (u_{N-1} - u_N)/\Delta x \approx -D \partial_x u$. With $D = 5\cdot 10^{-4}$ both mean $u(t,1) \approx 0$; the PINN uses
 the formula from the paper.)
 
 **Note:** at $t=0$ the initial value $u_0$ and the boundary values ($1$ at the top, $\approx 0$ at the bottom)
@@ -82,13 +82,13 @@ A fully connected network $u_\theta(t, x)$ (inputs `t, x`, output `u`, `tanh` ac
 approximates the solution. Automatic differentiation provides $u_t$, $u_x$ and $u_{xx}$ and
 hence the **residual**:
 
-$$
+```math
 f_\theta(t, x) := \partial_t u_\theta - \frac{D}{R(u_\theta)}\, \partial_{xx} u_\theta
-$$
+```
 
 **Practical hint:** normalise the inputs, e.g. $\hat t = t / 500 \in [0,1]$. In normalised time the
 coefficient becomes $500 \cdot D = 0.25$, which keeps the loss terms on a similar scale.
-Multiplying the residual by $R(u_\theta)$, i.e. using $R(u_\theta)\,u_t - D\,u_{xx}$, avoids dividing by $R$.
+Multiplying the residual by $R(u_\theta)$, i.e. using $R(u_\theta) u_t - D u_{xx}$, avoids dividing by $R$.
 
 The same data set supports both problem classes of [1]. They differ only in **what is known**
 and **what is learned**:
@@ -106,12 +106,12 @@ and **what is learned**:
 The network knows the PDE including all parameters. It sees **only** the initial and boundary conditions
 and must predict $u$ everywhere. Loss function:
 
-$$
+```math
 \mathcal{L}(\theta) =
 \underbrace{\frac{1}{N_0}\sum_{i=1}^{N_0} \big|u_\theta(0, x_0^i) - u_0\big|^2}_{\text{initial condition}}
 + \underbrace{\frac{1}{N_b}\sum_{i=1}^{N_b} \Big(\big|u_\theta(t_b^i, 0) - 1\big|^2 + \big|u_\theta(t_b^i, 1) - D\,\partial_x u_\theta(t_b^i, 1)\big|^2\Big)}_{\text{Dirichlet (top) + Robin (bottom)}}
 + \underbrace{\frac{1}{N_f}\sum_{i=1}^{N_f} \big|f_\theta(t_f^i, x_f^i)\big|^2}_{\text{physics (collocation points)}}
-$$
+```
 
 Suggested starting point, by analogy with [1]: `N_0 ≈ 100`, `N_b ≈ 100` per boundary,
 `N_f ≈ 10,000` (Latin Hypercube Sampling, possibly denser near $t = 0$ and $x = 0$),
@@ -124,10 +124,10 @@ Now physical parameters are unknown. In the everyday picture: *"We took soil sam
 times. How fast does the contaminant spread, and how strongly does this soil hold it back?"*
 They become **trainable parameters** next to the network weights. Loss function:
 
-$$
+```math
 \mathcal{L}(\theta, \lambda) = \frac{1}{N_u}\sum_{i=1}^{N_u} \big|u_\theta(t^i, x^i) - u^i\big|^2
 + \frac{1}{N_f}\sum_{i=1}^{N_f} \big|f_{\theta,\lambda}(t_f^i, x_f^i)\big|^2
-$$
+```
 
 Possible variants, from easy to hard:
 
@@ -291,7 +291,7 @@ its repetition, Steps 11–13 = stopping, prediction and error.
   with identical options). The original does not run on current Python versions.
 - Latin hypercube sampling with `scipy.stats.qmc` instead of `pyDOE` (unmaintained).
 - float64 instead of float32, because L-BFGS-B is sensitive to round-off once the loss gets small.
-- Time is rescaled to $\hat t = t/500$, so the PDE reads $R(u)\,u_{\hat t} = 0.25\,u_{xx}$, which keeps the loss terms
+- Time is rescaled to $\hat t = t/500$, so the PDE reads $R(u) u_{\hat t} = 0.25 u_{xx}$, which keeps the loss terms
   on a similar scale (hint in Sec. 3). Network inputs are additionally normalised to $[-1, 1]$ as in the repo.
 - The domain bounds are the true bounds $[0,1]^2$ instead of the min/max of the data grid, because the boundary points
   $x = 0$ and $x = 1$ lie slightly outside the cell centres of the grid.
@@ -303,14 +303,14 @@ about 70 ms for (A) and 17 ms for (B). That gives roughly 6 min (A) / 1.5 min (B
 about 1 h (A) / 15 min (B) if L-BFGS-B uses all 50,000 function evaluations (`maxfun`, as in the repo). Ctrl-C ends a phase early.
 
 **Identifiability in (B):** with $D$ and $k_f$ both unknown, the equation only sees $D / R(u)$ with
-$R(u) = 1 + 2.16\,u^{-0.126}$ (true values). Since the second term dominates ($R \approx 3$–$7$), scaling $D$ and $k_f$
+$R(u) = 1 + 2.16 u^{-0.126}$ (true values). Since the second term dominates ($R \approx 3$–$7$), scaling $D$ and $k_f$
 by the same factor changes $D/R$ only a little. The two parameters are therefore only weakly identifiable: expect
 `--learn D` to work best, `D_kf` and `D_kf_nf` to need clean data, more points and longer training.
 
 **Not verified yet:** the scripts were checked piece by piece (autodiff derivatives against finite differences,
 loss and gradients for all variants, the Adam/L-BFGS-B loop on a toy problem, plots and MP4 on synthetic data),
 but a full training run has **not** been performed. How well the PINN converges, in particular near the corners
-$t \approx 0$, $x \in \{0, 1\}$, still has to be seen. If $\mathrm{MSE}_f$ stays large, try more Adam iterations,
+$t \approx 0$, $x \in \lbrace 0, 1 \rbrace$, still has to be seen. If $\mathrm{MSE}_f$ stays large, try more Adam iterations,
 more collocation points, or denser collocation points near $t = 0$ and $x = 0$.
 
 ## License
