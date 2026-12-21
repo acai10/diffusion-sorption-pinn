@@ -1,0 +1,12 @@
+# Python environment (recreate with `uv sync`)
+.venv/
+__pycache__/
+*.py[cod]
+
+# Full PDEBench file (~4.2 GB); download instructions in README.md, Sec. 6
+data/*.h5
+
+# OS / editor files
+.DS_Store
+.idea/
+.vscode/
