@@ -217,7 +217,7 @@ class PhysicsInformedNN(ABC):
         """
 
     def loss(self):
-        """Total loss = sum of all terms (Step 7 in the training-loop note)."""
+        """Step 7: total loss = sum of all terms."""
         terms = self.loss_terms()
         self.last_terms = {k: v.detach() for k, v in terms.items()}
         return sum(terms.values())

@@ -289,7 +289,7 @@ points). Both are part of the result file name, so runs with a different sample 
 (a run with the same values does). `plot_results.py` / `animate.py` need no changes: they only read the result file. A sample that has not been
 extracted yet is read from the HDF5 file automatically.
 
-### How the scripts map to the repo and to the training-loop note
+### How the scripts map to the repo
 
 | Here | Original code in the PINNs repo |
 |---|---|
@@ -298,9 +298,10 @@ extracted yet is read from the HDF5 file automatically.
 | `PINNDiscovery`, trainable $\lambda$ in log space, noise recipe | `continuous_time_identification (Burgers)/Burgers.py`, `NavierStokes.py` |
 | Adam, then L-BFGS-B with the original options (`maxiter`, `maxfun`, `maxcor`, `maxls`, `ftol`) | `train()` in the same files |
 
-The comments "Step 0.1 … Step 13" in the code refer to the steps of the training-loop note
-(`PINN training loop - Schritt für Schritt.md`): Phase 0 = preparation, Steps 1–10 = one training step and
-its repetition, Steps 11–13 = stopping, prediction and error.
+The comments "Step 0.1 … Step 13" in the code mark the stages of the training loop:
+Steps 0.1–0.5 = preparation (network, initialisation, input normalisation, data and collocation points),
+Steps 1–10 = one training step (prediction, autodiff, residual, loss, gradient, update) and its repetition,
+Steps 11–13 = stopping, prediction on the full grid and error against the reference.
 
 **Deliberate differences to the original (TensorFlow 1) code:**
 
