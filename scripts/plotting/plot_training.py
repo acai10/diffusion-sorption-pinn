@@ -24,7 +24,7 @@ import matplotlib
 matplotlib.use("Agg")  # render off-screen
 import numpy as np
 from animate import make_gif
-from live_plot import LivePlot
+from live_plot import LivePlot, format_duration
 from matplotlib.animation import FFMpegWriter
 from tqdm import tqdm
 
@@ -57,10 +57,14 @@ def main() -> None:
     values = [n for n in names if n not in ("iteration", "phase")]
     n_entries = len(history["iteration"])
 
-    # error curve recorded by --live, looked up by iteration (NaN if not recorded)
-    recorded = {}
+    # error curve and elapsed time recorded by --live, looked up by iteration (NaN if not recorded)
+    recorded, elapsed = {}, {}
     if "monitor_error" in result.files:
         recorded = dict(zip(result["monitor_iteration"].tolist(), result["monitor_error"].tolist()))
+    if "monitor_elapsed" in result.files:
+        elapsed = dict(zip(result["monitor_iteration"].tolist(), result["monitor_elapsed"].tolist()))
+    else:  # older runs: only the total training time is known
+        title += f"   |   training time {format_duration(float(result['training_time']))}"
     rows = [i for i, it in enumerate(history["iteration"]) if int(it) % EVERY == 0]
     rows = sorted(set(rows) | {n_entries - 1})  # always end at the last entry
     frame_stride = max(1, len(rows) // MAX_FRAMES)
@@ -78,7 +82,10 @@ def main() -> None:
         for k, i in enumerate(tqdm(rows, desc="Rendering", unit="point")):
             iteration = int(history["iteration"][i])
             entry = {name: float(history[name][i]) for name in values}
-            plot.add_point(entry, iteration, int(history["phase"][i]), recorded.get(iteration, np.nan), draw=False)
+            error = recorded.get(iteration, np.nan)
+            plot.add_point(
+                entry, iteration, int(history["phase"][i]), error, draw=False, elapsed=elapsed.get(iteration, np.nan)
+            )
             if k % frame_stride == 0 or i == rows[-1]:
                 writer.grab_frame()
         for _ in range(2 * args.fps):  # hold the final state for two seconds

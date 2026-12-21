@@ -274,11 +274,13 @@ Useful options: `--n_adam` (default 5000), `--maxiter` (L-BFGS-B, default 50000,
 or `--n_data` (B, paper: $N_u$).
 
 **Live monitor.** With `--live` a window opens during training and shows the loss terms, the relative $L_2$ error
-against the reference solution and, for (B), learned / true value of every learned parameter. It is refreshed every
+against the reference solution and, for (B), learned / true value of every learned parameter; the title shows the
+elapsed training time. It is refreshed every
 `--live_every` iterations (default 100); close the window at the end to exit, or add `--live_close` to close it
 automatically (useful when several runs are started one after another). The reference is used only for this
-display, never in the loss. The error curve is stored in the result file, and `plotting/plot_training.py` replays the
-whole training as MP4 + GIF. For runs without `--live` the error panel of that animation stays empty. Without a GUI
+display, never in the loss. The error curve and the elapsed time are stored in the result file, and
+`plotting/plot_training.py` replays the whole training as MP4 + GIF. For runs without `--live` the error panel of that
+animation stays empty and the title shows only the total training time. Without a GUI
 (e.g. `MPLBACKEND=Agg`) `--live` opens no window but still records the error curve.
 
 ```bash

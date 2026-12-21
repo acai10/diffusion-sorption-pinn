@@ -13,6 +13,8 @@ animation (MP4 + GIF) of this monitor.
 Used by train_solution.py and train_discovery.py via the option --live.
 """
 
+import time
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
@@ -64,6 +66,12 @@ def value_label(ax):
     )
 
 
+def format_duration(seconds: float) -> str:
+    """Seconds as h:mm:ss."""
+    minutes, sec = divmod(int(round(seconds)), 60)
+    return f"{minutes // 60}:{minutes % 60:02d}:{sec:02d}"
+
+
 class LivePlot:
     def __init__(self, X_eval, u_eval, learned=(), true_values=None, every=100, title="", interactive=True):
         """
@@ -91,7 +99,10 @@ class LivePlot:
         self.fig, self.axes = plt.subplots(1, n_panels, figsize=(5.2 * n_panels, 4.4), layout="constrained")
         self.fig.set_facecolor("white")
         self.fig.get_layout_engine().set(wspace=0.06)  # room between a value label and the next panel title
+        self.title = title
         self.fig.suptitle(title, fontsize=13, color=INK)
+        self.start_time = time.time()  # the training starts right after the monitor is created
+        self.elapsed: list = []  # seconds since the start, one value per point
 
         # Panel 1: loss terms (lines are created on the first update, when the term names are known)
         self.loss_lines: dict = {}
@@ -157,8 +168,15 @@ class LivePlot:
         error = np.linalg.norm(self.u_eval - u_pred) / np.linalg.norm(self.u_eval)
         self.add_point(entry, iteration, phase, error)
 
-    def add_point(self, entry: dict, iteration: int, phase: int, error: float, draw: bool = True) -> None:
-        """Add one point to every curve (error may be NaN if it was not recorded) and redraw."""
+    def add_point(
+        self, entry: dict, iteration: int, phase: int, error: float, draw: bool = True, elapsed: float | None = None
+    ) -> None:
+        """Add one point to every curve and redraw. error may be NaN if it was not recorded; elapsed is the
+        time since the start in seconds (measured now if None, NaN if unknown)."""
+        elapsed = time.time() - self.start_time if elapsed is None else elapsed
+        self.elapsed.append(elapsed)
+        if np.isfinite(elapsed):
+            self.fig.suptitle(f"{self.title}   |   elapsed {format_duration(elapsed)}", fontsize=13, color=INK)
         self.iterations.append(iteration)
         self.errors.append(error)
         for name, value in entry.items():
@@ -230,7 +248,11 @@ class LivePlot:
 
     def arrays(self) -> dict:
         """Recorded error curve, stored in the result file so that plot_training.py can rebuild this figure."""
-        return {"monitor_iteration": np.array(self.iterations), "monitor_error": np.array(self.errors)}
+        return {
+            "monitor_iteration": np.array(self.iterations),
+            "monitor_error": np.array(self.errors),
+            "monitor_elapsed": np.array(self.elapsed),
+        }
 
     def finish(self, close: bool = False) -> None:
         """Keep the live window open until it is closed, or close it at once with close=True
