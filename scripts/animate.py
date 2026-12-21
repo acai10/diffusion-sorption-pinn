@@ -9,7 +9,8 @@ Panels (time runs from 0 to the final time):
     2. PINN       - the same for the network prediction
     3. Error      - signed error u_PINN - u_ref (red: PINN too high, blue: PINN too low)
     4. Profile    - u(x) of reference (solid) and PINN (dashed) at the current time
-    5. Error(t)   - relative L2 error over time, with a marker at the current time
+    5. Error(t)   - relative L2 error of the trained PINN at each simulation time t (not training progress),
+                    with a marker at the current time
 
 The colour scale of the error panel is set by the 99th percentile of |error| over all frames
 except t = 0. At t = 0 the initial value and the boundary value at the surface do not match,
@@ -74,7 +75,7 @@ def main() -> None:
     parser.add_argument("result", help="results/*.npz written by train_solution.py or train_discovery.py")
     parser.add_argument("--format", choices=("mp4", "gif", "both"), default="both", help="output format(s)")
     parser.add_argument("--fps", type=int, default=20)
-    parser.add_argument("--dpi", type=int, default=150, help="figure is 12 x 6.4 in, so dpi must give even pixel sizes")
+    parser.add_argument("--dpi", type=int, default=150, help="figure is 12 x 7.2 in, so dpi must give even pixel sizes")
     args = parser.parse_args()
 
     result = np.load(args.result)
@@ -83,17 +84,18 @@ def main() -> None:
     rel_error_t = np.linalg.norm(error, axis=1) / np.linalg.norm(u_ref, axis=1)  # relative L2 error per time
     error_scale = max(float(np.percentile(np.abs(error[1:]), 99)), 1e-4)  # see module docstring
 
-    # ---- figure layout: three soil columns | profile over error(t) ----------------------
-    fig = plt.figure(figsize=(12, 6.4))
+    # ---- figure layout ------------------------------------------------------------------
+    # top row:    Reference | PINN | Error | Profile   (all share the same depth axis)
+    # bottom row: colour bars under the soil columns  | error over time under the profile
+    fig = plt.figure(figsize=(12, 7.2))
     fig.set_facecolor("white")
     gs = fig.add_gridspec(
-        2, 4, width_ratios=[1, 1, 1, 2.4], height_ratios=[1, 0.04],
-        left=0.07, right=0.97, top=0.82, bottom=0.12, wspace=0.25, hspace=0.35,
+        2, 4, width_ratios=[1, 1, 1, 2.4], height_ratios=[1, 0.3],
+        left=0.07, right=0.97, top=0.81, bottom=0.08, wspace=0.34, hspace=0.32,
     )  # fmt: skip
-    ax_ref, ax_pred, ax_err = (fig.add_subplot(gs[0, j]) for j in range(3))
-    right = gs[:, 3].subgridspec(2, 1, height_ratios=[2.6, 1], hspace=0.55)
-    ax_prof = fig.add_subplot(right[0])
-    ax_time = fig.add_subplot(right[1])
+    ax_ref = fig.add_subplot(gs[0, 0])
+    ax_pred, ax_err, ax_prof = (fig.add_subplot(gs[0, j], sharey=ax_ref) for j in (1, 2, 3))
+    ax_time = fig.add_subplot(gs[1, 3])
 
     def soil_column(ax, data, title, **kw):
         """One cross-section: a single column of cells, surface (x = 0) at the top."""
@@ -114,10 +116,10 @@ def main() -> None:
     (line_ref,) = ax_prof.plot(u_ref[0], x, color=REF_COLOR, linewidth=2.5, label="Reference")
     (line_pred,) = ax_prof.plot(u_pred[0], x, color=PINN_COLOR, linewidth=2, linestyle="--", label="PINN")
     ax_prof.set_xlim(-0.02, 1.02)
-    ax_prof.set_ylim(x.max(), x.min())
+    ax_prof.set_ylim(x.max(), x.min())  # same depth axis as the soil columns
     ax_prof.set_xlabel("concentration u")
     ax_prof.set_title("Profile at the current time", fontsize=11)
-    ax_prof.tick_params(labelleft=False)
+    ax_prof.tick_params(labelleft=True)
     ax_prof.legend(loc="lower right", frameon=False)
     ax_prof.grid(alpha=0.3)
 
@@ -128,22 +130,29 @@ def main() -> None:
     ax_time.set_yscale("log")
     ax_time.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{100 * v:g} %"))
     ax_time.set_xlim(t[0], t[-1])
-    ax_time.set_xlabel("time t [s]")
-    ax_time.set_title("Relative $L_2$ error over time", fontsize=11)
+    ax_time.set_xlabel("simulation time t [s]  (not training iterations)")
+    ax_time.set_title("Error of the trained PINN at each time t", fontsize=11)
     ax_time.grid(alpha=0.3)
     for ax in (ax_prof, ax_time):
         ax.spines[["top", "right"]].set_visible(False)
 
-    cax_u = fig.add_subplot(gs[1, 0:2])
-    cax_e = fig.add_subplot(gs[1, 2])
-    fig.colorbar(im_ref, cax=cax_u, orientation="horizontal", label="concentration u")
-    bar = fig.colorbar(im_err, cax=cax_e, orientation="horizontal", extend="both", label="error (clipped)")
+    # colour bars: thin strips at the top of the bottom-left cells
+    holder_u, holder_e = fig.add_subplot(gs[1, 0:2]), fig.add_subplot(gs[1, 2])
+    for holder in (holder_u, holder_e):
+        holder.axis("off")
+    cax_u = holder_u.inset_axes([0, 0.78, 1, 0.14])
+    cax_e = holder_e.inset_axes([0, 0.78, 1, 0.14])
+    fig.colorbar(im_ref, cax=cax_u, orientation="horizontal", label="concentration u  (scale 0 … 1)")
+    bar = fig.colorbar(
+        im_err, cax=cax_e, orientation="horizontal", extend="both",
+        label=f"PINN $-$ reference\n({1 / error_scale:.0f}x zoom vs. u)",
+    )  # fmt: skip
     bar.set_ticks([-error_scale, 0, error_scale])
     bar.ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:+.2g}" if v else "0"))
 
-    fig.text(0.5, 0.965, "Contaminant seeping into the soil", ha="center", fontsize=15, weight="bold")
-    fig.text(0.5, 0.925, subtitle_of(result), ha="center", fontsize=9)
-    time_text = fig.text(0.5, 0.865, "", ha="center", fontsize=13)
+    fig.text(0.5, 0.968, "Contaminant seeping into the soil", ha="center", fontsize=15, weight="bold")
+    fig.text(0.5, 0.932, subtitle_of(result), ha="center", fontsize=9)
+    time_text = fig.text(0.5, 0.878, "", ha="center", fontsize=13)
 
     def update(k: int) -> None:
         im_ref.set_data(u_ref[k][:, None])

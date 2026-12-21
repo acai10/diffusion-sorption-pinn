@@ -294,7 +294,9 @@ settings in `pyproject.toml`): `uv run ruff format scripts` and `uv run ruff che
 
 **Animation.** `animate.py` works for both problems and writes an MP4 and a GIF (`--format` selects one of them).
 Panels: reference and PINN prediction as soil columns, the signed error PINN − reference (red: PINN too high,
-blue: too low), the current profile $u(x)$ and the relative $L_2$ error over time with a marker at the current time.
+blue: too low), the current profile $u(x)$ and the relative $L_2$ error of the trained PINN at each simulation time $t$, with a marker
+at the current time. All panels show the final, trained network; the training progress over the iterations is in
+`figures/*_training.png` (`--live`) and in the bottom row of the static figure.
 The error colour scale is the 99th percentile of |error| without $t = 0$: there, initial and surface value do not
 match, and the few large errors at that corner would otherwise wash out every later frame. Larger values are clipped.
 
