@@ -204,7 +204,7 @@ diffusion_sorption_pinn/
     ├── train_solution.py        (A) data-driven solution
     ├── train_discovery.py       (B) data-driven discovery
     ├── live_plot.py             live window during training (--live): loss, error, learned parameters
-    ├── plot_results.py          static figure of a result (heatmap, slices, loss / parameter curves)
+    ├── plot_results.py          static figure: heatmap, slices, loss, L2 error over t, learned vs. true parameters
     └── animate.py               MP4 + GIF: soil cross-section, reference vs. PINN, error over time
 ```
 

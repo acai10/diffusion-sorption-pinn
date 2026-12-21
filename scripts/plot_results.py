@@ -1,7 +1,8 @@
 """Static figure for a training result: prediction, slices (exact vs. prediction) and training curves.
 
 Layout follows the plotting block of the repo examples (Burgers.py): heatmap of u(t, x) with the
-training points on top, three time slices, plus the loss (and learned parameters for discovery).
+training points on top, three time slices, plus the loss, the relative L2 error at each time t and,
+for discovery, the learned parameters (learned vs. true value in the title and in the legend).
 Plain matplotlib is used instead of Utilities/plotting.py, which requires a LaTeX installation.
 
 Usage:
@@ -71,12 +72,19 @@ def main() -> None:
 
     ax.set_xlabel("time $t$ [s]")
     ax.set_ylabel("depth $x$ [m]")
-    ax.legend(frameon=False, loc="lower right")
-    ax.set_title(
+    ax.legend(frameon=True, framealpha=0.9, edgecolor="none", loc="lower right")  # white box: readable over data
+    title = (
         f"Prediction u(t,x) ({mode}, sample {int(result['sample'])}, seed {int(result['seed'])}), "
-        f"relative $L_2$ error {float(result['error_u']):.2e}",
-        fontsize=10,
+        f"relative $L_2$ error {100 * float(result['error_u']):.2f} %"
     )
+    if mode == "discovery":
+        learned = [
+            f"{n} = {float(result['final_' + n]):.4g} (true {float(result['true_' + n]):.4g}, "
+            f"error {float(result['error_' + n]):.2f} %)"
+            for n in map(str, result["learn"])
+        ]
+        title += f"\nlearned, {float(result['noise']) * 100:g} % noise: " + ",  ".join(learned)
+    ax.set_title(title, fontsize=10)
 
     ####### Row 1: u(t,x) slices ##################
     gs1 = gridspec.GridSpec(1, 3)
@@ -95,8 +103,9 @@ def main() -> None:
 
     ####### Row 2: training curves ##################
     iteration, phase = result["history_iteration"], result["history_phase"]  # phase 0 = Adam, 1 = L-BFGS-B
-    gs2 = gridspec.GridSpec(1, 2)
-    gs2.update(top=0.20, bottom=0.05, left=0.08, right=0.95, wspace=0.3)
+    n_panels = 3 if mode == "discovery" else 2  # loss | (learned / true) | L2 error over t
+    gs2 = gridspec.GridSpec(1, n_panels)
+    gs2.update(top=0.20, bottom=0.05, left=0.08, right=0.95, wspace=0.35)
 
     ax = plt.subplot(gs2[0, 0])
     loss_names = ("loss", "initial", "boundary", "data", "physics")  # total loss and its terms
@@ -106,15 +115,15 @@ def main() -> None:
         ax.axvline(iteration[phase == 1][0], color="gray", linestyle=":", label="Adam -> L-BFGS-B")
     ax.set_xlabel("iteration")
     ax.set_ylabel("loss")
+    ax.set_title("training loss", fontsize=9)
     ax.legend(frameon=False, fontsize=8)
 
-    ax = plt.subplot(gs2[0, 1])
     if mode == "discovery":
+        ax = plt.subplot(gs2[0, 1])
         for name in [str(n) for n in result["learn"]]:
             true = float(result[f"true_{name}"])
             learned = float(result[f"final_{name}"])
-            error = float(result[f"error_{name}"])  # relative error in percent
-            label = f"{name}: learned {learned:.4g}, true {true:.4g} (error {error:.2f} %)"
+            label = f"{name} = {learned:.3g} (true {true:.3g})"  # full values and errors: main title
             ax.semilogy(iteration, result[f"history_{name}"] / true, label=label)
         if (phase == 1).any():
             ax.axvline(iteration[phase == 1][0], color="gray", linestyle=":")
@@ -123,13 +132,18 @@ def main() -> None:
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))  # 1, 2, 5 instead of 10^0, ...
         ax.yaxis.set_minor_formatter(NullFormatter())
         ax.set_ylabel("learned / true value")
+        ax.set_title("learned parameters (1 = true value)", fontsize=9)
         ax.set_xlabel("iteration")
-        ax.legend(frameon=True, framealpha=0.9, edgecolor="none", fontsize=8)
-    else:
-        ax.plot(t, np.linalg.norm(u_ref - u_pred, axis=1) / np.linalg.norm(u_ref, axis=1), "k-")
-        ax.set_ylabel("relative $L_2$ error at time $t$")
-        ax.set_xlabel("time $t$ [s]")
-        ax.set_yscale("log")
+        ax.legend(frameon=True, framealpha=0.9, edgecolor="none", fontsize=7)
+
+    # relative L2 error of the trained network at each simulation time t (solution and discovery)
+    ax = plt.subplot(gs2[0, -1])
+    ax.plot(t, np.linalg.norm(u_ref - u_pred, axis=1) / np.linalg.norm(u_ref, axis=1), "k-")
+    ax.set_yscale("log")
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{100 * v:g} %"))
+    ax.set_ylabel("relative $L_2$ error")
+    ax.set_xlabel("simulation time $t$ [s]")
+    ax.set_title("error of the trained PINN at each time $t$", fontsize=9)
 
     out = ROOT / "figures" / f"{Path(args.result).stem}.png"
     out.parent.mkdir(exist_ok=True)
