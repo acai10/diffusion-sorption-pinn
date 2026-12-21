@@ -1,7 +1,7 @@
 """Animate the training of a finished run: the live monitor (live_plot.py) replayed as MP4 and GIF.
 
 The curves grow from the first to the last iteration, exactly as in the live window during training:
-loss terms, relative L2 error against the reference and, for discovery, learned / true value.
+loss terms, relative L2 error against the reference and, for discovery, the relative error of the learned parameters.
 Nothing is trained here; everything is read from the result file.
 
 The loss terms and learned parameters are always stored in the result file. The error curve is
