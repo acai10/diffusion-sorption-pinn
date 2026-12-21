@@ -20,15 +20,20 @@ from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 from matplotlib.transforms import blended_transform_factory
 
 # Colours: text inks plus a fixed categorical order (colour-blind safe as adjacent pairs).
-INK = "#191919"                 # total loss, main text
-INK_MUTED = "#666666"           # axis labels, annotations
+INK = "#191919"  # total loss, main text
+INK_MUTED = "#666666"  # axis labels, annotations
 GRID = "#e6e6e6"
-TITLE_PAD = 26                  # space between panel title and plot area (room for the legend), in points
-SERIES = ["#257de0", "#f47230", "#00b894"]      # blue, orange, aqua: loss terms / parameters
+TITLE_PAD = 26  # space between panel title and plot area (room for the legend), in points
+SERIES = ["#257de0", "#f47230", "#00b894"]  # blue, orange, aqua: loss terms / parameters
 
 # Plain-language names of the loss terms shown in the legend
-LOSS_LABELS = {"loss": "total", "initial": "initial cond.", "boundary": "boundary cond.",
-               "data": "measurements", "physics": "PDE residual"}
+LOSS_LABELS = {
+    "loss": "total",
+    "initial": "initial cond.",
+    "boundary": "boundary cond.",
+    "data": "measurements",
+    "physics": "PDE residual",
+}
 
 
 def style_axes(ax, title):
@@ -41,14 +46,23 @@ def style_axes(ax, title):
     ax.set_axisbelow(True)
     ax.set_xlabel("iteration", color=INK_MUTED, fontsize=10)
     ax.set_yscale("log")
-    ax.yaxis.set_minor_formatter(NullFormatter())           # no labels like "6 x 10^-1"
+    ax.yaxis.set_minor_formatter(NullFormatter())  # no labels like "6 x 10^-1"
 
 
 def value_label(ax):
     """Empty text at the right end of the title line; shows the current value of the panel."""
-    return ax.annotate("", xy=(1.0, 1.0), xycoords="axes fraction", xytext=(0, TITLE_PAD),
-                       textcoords="offset points", ha="right", va="baseline",
-                       fontsize=12, color=INK, fontweight="bold")
+    return ax.annotate(
+        "",
+        xy=(1.0, 1.0),
+        xycoords="axes fraction",
+        xytext=(0, TITLE_PAD),
+        textcoords="offset points",
+        ha="right",
+        va="baseline",
+        fontsize=12,
+        color=INK,
+        fontweight="bold",
+    )
 
 
 class LivePlot:
@@ -66,11 +80,11 @@ class LivePlot:
 
         # collected values for the curves
         self.iterations, self.errors = [], []
-        self.losses: dict = {}                  # name -> list of values
+        self.losses: dict = {}  # name -> list of values
         self.params: dict = {name: [] for name in learned}
-        self.lbfgs_start = None                 # iteration at which L-BFGS-B starts
+        self.lbfgs_start = None  # iteration at which L-BFGS-B starts
 
-        plt.ion()                               # interactive mode: the window updates without blocking
+        plt.ion()  # interactive mode: the window updates without blocking
         n_panels = 3 if learned else 2
         self.fig, self.axes = plt.subplots(1, n_panels, figsize=(5.2 * n_panels, 4.4), layout="constrained")
         self.fig.set_facecolor("white")
@@ -87,7 +101,7 @@ class LivePlot:
         style_axes(ax_error, "Relative $L_2$ error vs. reference")
         ax_error.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
         ax_error.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{100 * v:g} %"))
-        self.error_line, = ax_error.plot([], [], color=INK, linewidth=2, marker="o", markersize=4)
+        (self.error_line,) = ax_error.plot([], [], color=INK, linewidth=2, marker="o", markersize=4)
         self.error_text = value_label(ax_error)
 
         # Panel 3 (discovery): learned / true value, 1 = correct
@@ -98,13 +112,28 @@ class LivePlot:
             ax_param.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
             ax_param.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
             ax_param.axhline(1.0, color=INK_MUTED, linestyle="--", linewidth=1)
-            ax_param.text(0.01, 1.0, "true value", transform=blended_transform_factory(ax_param.transAxes,
-                          ax_param.transData), ha="left", va="top", fontsize=9, color=INK_MUTED)
+            ax_param.text(
+                0.01,
+                1.0,
+                "true value",
+                transform=blended_transform_factory(ax_param.transAxes, ax_param.transData),
+                ha="left",
+                va="top",
+                fontsize=9,
+                color=INK_MUTED,
+            )
             for name, color in zip(learned, SERIES):
-                self.param_lines[name], = ax_param.plot([], [], color=color, linewidth=2, marker="o",
-                                                        markersize=4, label=name)
-            ax_param.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=len(learned), frameon=False,
-                            fontsize=9, borderaxespad=0.2)
+                (self.param_lines[name],) = ax_param.plot(
+                    [], [], color=color, linewidth=2, marker="o", markersize=4, label=name
+                )
+            ax_param.legend(
+                loc="lower left",
+                bbox_to_anchor=(0, 1.0),
+                ncol=len(learned),
+                frameon=False,
+                fontsize=9,
+                borderaxespad=0.2,
+            )
 
         plt.show(block=False)
 
@@ -132,13 +161,22 @@ class LivePlot:
         # first update: one line per loss term; the total in ink and thicker, the terms in fixed colours
         ax_loss = self.axes[0]
         if not self.loss_lines:
-            self.loss_lines["loss"], = ax_loss.plot([], [], color=INK, linewidth=2.5, label="total", zorder=3)
+            (self.loss_lines["loss"],) = ax_loss.plot([], [], color=INK, linewidth=2.5, label="total", zorder=3)
             terms = [name for name in self.losses if name != "loss"]
             for name, color in zip(terms, SERIES):
-                self.loss_lines[name], = ax_loss.plot([], [], color=color, linewidth=1.5,
-                                                      label=LOSS_LABELS.get(name, name))
-            ax_loss.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncol=len(self.loss_lines), frameon=False,
-                           fontsize=9, borderaxespad=0.2, handlelength=1.5, columnspacing=1.0)
+                (self.loss_lines[name],) = ax_loss.plot(
+                    [], [], color=color, linewidth=1.5, label=LOSS_LABELS.get(name, name)
+                )
+            ax_loss.legend(
+                loc="lower left",
+                bbox_to_anchor=(0, 1.0),
+                ncol=len(self.loss_lines),
+                frameon=False,
+                fontsize=9,
+                borderaxespad=0.2,
+                handlelength=1.5,
+                columnspacing=1.0,
+            )
         if phase == 1 and self.lbfgs_start is None:
             self.lbfgs_start = iteration
             self._mark_lbfgs_start(iteration)
@@ -147,19 +185,19 @@ class LivePlot:
             line.set_data(self.iterations, self.losses[name])
         self.error_line.set_data(self.iterations, self.errors)
         self.error_text.set_text(f"{100 * error:.2f} %")
-        self.loss_text.set_text(f"{self.losses['loss'][-1]:.2e}")         # current total loss
+        self.loss_text.set_text(f"{self.losses['loss'][-1]:.2e}")  # current total loss
         for name, line in self.param_lines.items():
             line.set_data(self.iterations, self.params[name])
         for ax in self.axes:
             ax.relim()
             ax.autoscale_view(scalex=False)
-            if ax is not self.axes[0] and ax is not self.axes[1]:          # parameter panel: always show 1
+            if ax is not self.axes[0] and ax is not self.axes[1]:  # parameter panel: always show 1
                 low, high = ax.get_ylim()
                 ax.set_ylim(min(low, 0.8), max(high, 1.25))
-            ax.set_xlim(0, max(iteration, self.every) * 1.03)   # x always from 0 to the current iteration
+            ax.set_xlim(0, max(iteration, self.every) * 1.03)  # x always from 0 to the current iteration
 
         self.fig.canvas.draw_idle()
-        plt.pause(0.001)                        # let the GUI process the redraw
+        plt.pause(0.001)  # let the GUI process the redraw
 
     def finish(self, path: Path) -> None:
         """Save the final state of the monitor and keep the window open until it is closed."""

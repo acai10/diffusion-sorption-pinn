@@ -25,15 +25,25 @@ import time
 
 import numpy as np
 import torch
-
-from pinn_core import (DEVICE, ROOT, PhysicsInformedNN, add_common_args, gradients, load_problem, lhs,
-                       save_results, set_seed, to_tensor)
+from pinn_core import (
+    DEVICE,
+    ROOT,
+    PhysicsInformedNN,
+    add_common_args,
+    gradients,
+    lhs,
+    load_problem,
+    save_results,
+    set_seed,
+    to_tensor,
+)
 
 
 class PINNSolution(PhysicsInformedNN):
     # Initialize the class
-    def __init__(self, x_initial, u_initial, t_boundary, X_collocation,
-                 layers, lower_bound, upper_bound, physical_params, t_end):
+    def __init__(
+        self, x_initial, u_initial, t_boundary, X_collocation, layers, lower_bound, upper_bound, physical_params, t_end
+    ):
         super().__init__(layers, lower_bound, upper_bound, physical_params, t_end)
 
         # Initial condition: u(t = 0, x_initial) = u_initial
@@ -53,7 +63,7 @@ class PINNSolution(PhysicsInformedNN):
 
     def loss_terms(self):
         D = self.get_params()[0]
-        u_surface_true = self.physical_params["sol"]           # concentration at the surface (= 1)
+        u_surface_true = self.physical_params["sol"]  # concentration at the surface (= 1)
 
         # Steps 1-2: network at the points with known values -> initial and boundary loss
         u_initial_pred = self.net_u(self.x_initial, self.t_initial)
@@ -66,19 +76,22 @@ class PINNSolution(PhysicsInformedNN):
 
         return {
             "initial": torch.mean((self.u_initial - u_initial_pred) ** 2),
-            "boundary": torch.mean((u_surface_pred - u_surface_true) ** 2)         # Dirichlet: u = 1
-                        + torch.mean((u_bottom_pred - D * du_dx_bottom) ** 2),     # Robin: u = D u_x
-            "physics": torch.mean(residual ** 2),
+            "boundary": torch.mean((u_surface_pred - u_surface_true) ** 2)  # Dirichlet: u = 1
+            + torch.mean((u_bottom_pred - D * du_dx_bottom) ** 2),  # Robin: u = D u_x
+            "physics": torch.mean(residual**2),
         }
 
 
 if __name__ == "__main__":
-
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_common_args(parser)
     parser.add_argument("--n_initial", type=int, default=100, help="points on the initial condition (paper: N_0)")
-    parser.add_argument("--n_boundary", type=int, default=100,
-                        help="boundary times, used at surface and bottom (paper: N_b; max. 101 = time steps)")
+    parser.add_argument(
+        "--n_boundary",
+        type=int,
+        default=100,
+        help="boundary times, used at surface and bottom (paper: N_b; max. 101 = time steps)",
+    )
     parser.add_argument("--n_collocation", type=int, default=10000, help="collocation points (paper: N_f)")
     args = parser.parse_args()
 
@@ -87,7 +100,7 @@ if __name__ == "__main__":
     layers = [2] + [args.width] * args.depth + [1]
 
     problem = load_problem(args.sample)
-    t_hat, x, u_ref = problem["t_hat"], problem["x"], problem["u_ref"]     # u_ref has shape (n_t, n_x)
+    t_hat, x, u_ref = problem["t_hat"], problem["x"], problem["u_ref"]  # u_ref has shape (n_t, n_x)
     X_grid, u_grid = problem["X_grid"], problem["u_grid"]
     lower_bound, upper_bound = problem["lower_bound"], problem["upper_bound"]
 
@@ -104,44 +117,72 @@ if __name__ == "__main__":
     # Step 0.5: collocation points without known values (Latin hypercube)
     X_collocation = lower_bound + (upper_bound - lower_bound) * lhs(2, args.n_collocation)
     # as in Burgers.py: the initial and boundary points are collocation points as well
-    X_known = np.vstack([np.hstack((x_initial, np.zeros_like(x_initial))),       # (x, t = 0)
-                         np.hstack((np.zeros_like(t_boundary), t_boundary)),     # (x = 0, t)
-                         np.hstack((np.ones_like(t_boundary), t_boundary))])     # (x = 1, t)
+    X_known = np.vstack(
+        [
+            np.hstack((x_initial, np.zeros_like(x_initial))),  # (x, t = 0)
+            np.hstack((np.zeros_like(t_boundary), t_boundary)),  # (x = 0, t)
+            np.hstack((np.ones_like(t_boundary), t_boundary)),
+        ]
+    )  # (x = 1, t)
     X_collocation = np.vstack((X_collocation, X_known))
 
-    model = PINNSolution(x_initial, u_initial, t_boundary, X_collocation, layers,
-                         lower_bound, upper_bound, problem["physical_params"], problem["t_end"])
-
+    model = PINNSolution(
+        x_initial,
+        u_initial,
+        t_boundary,
+        X_collocation,
+        layers,
+        lower_bound,
+        upper_bound,
+        problem["physical_params"],
+        problem["t_end"],
+    )
 
     # Optional live window (--live): loss, error against the reference and learned parameters.
     # The error is evaluated on every 8th grid point to keep the refresh cheap.
     monitor = None
     if args.live:
         from live_plot import LivePlot
-        monitor = LivePlot(X_grid[::8], u_grid[::8], every=args.live_every,
-                           title=f"Data-driven solution, sample {args.sample}, seed {args.seed}")
+
+        monitor = LivePlot(
+            X_grid[::8],
+            u_grid[::8],
+            every=args.live_every,
+            title=f"Data-driven solution, sample {args.sample}, seed {args.seed}",
+        )
 
     start_time = time.time()
     history = model.train(args.n_adam, args.maxiter, monitor)
     elapsed = time.time() - start_time
-    print('Training time: %.4f' % (elapsed))
+    print("Training time: %.4f" % (elapsed))
 
     # Step 12: prediction on the full grid; Step 13: relative L2 error against the reference
     u_pred = model.predict(X_grid)
 
     error_u = np.linalg.norm(u_grid - u_pred, 2) / np.linalg.norm(u_grid, 2)
-    print('Error u: %e' % (error_u))
+    print("Error u: %e" % (error_u))
 
     # The grid is regular, so a reshape replaces the griddata call of the repo examples.
     u_pred_grid = u_pred.reshape(u_ref.shape)
 
     t_end = problem["t_end"]
     stem = f"solution_sample{args.sample}_seed{args.seed}"
-    save_results(stem, history,
-                 mode="solution", sample=args.sample, seed=args.seed, layers=np.array(layers),
-                 x=x.ravel(), t=t_hat.ravel() * t_end, u_ref=u_ref, u_pred=u_pred_grid,
-                 X_train=np.hstack((X_known[:, 0:1], X_known[:, 1:2] * t_end)),   # (x, t in s)
-                 error_u=error_u, training_time=elapsed, device=str(DEVICE))
+    save_results(
+        stem,
+        history,
+        mode="solution",
+        sample=args.sample,
+        seed=args.seed,
+        layers=np.array(layers),
+        x=x.ravel(),
+        t=t_hat.ravel() * t_end,
+        u_ref=u_ref,
+        u_pred=u_pred_grid,
+        X_train=np.hstack((X_known[:, 0:1], X_known[:, 1:2] * t_end)),  # (x, t in s)
+        error_u=error_u,
+        training_time=elapsed,
+        device=str(DEVICE),
+    )
 
     if monitor is not None:
         monitor.finish(ROOT / "figures" / f"{stem}_training.png")

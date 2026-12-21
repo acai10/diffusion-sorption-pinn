@@ -10,3 +10,16 @@ dependencies = [
     "torch>=2.16.0",
     "tqdm>=4.70.2",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]   # pycodestyle errors, pyflakes, import sorting
+# "l" as layer index is kept from the repo code (initialize_NN, neural_net) for comparability
+ignore = ["E741"]

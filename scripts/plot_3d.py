@@ -31,8 +31,7 @@ def main() -> None:
 
     fig = plt.figure(figsize=(9, 6.5))
     ax = fig.add_subplot(projection="3d")
-    surf = ax.plot_surface(T, X, u, cmap="viridis", vmin=0, vmax=1,
-                           rstride=1, cstride=1, linewidth=0, antialiased=True)
+    surf = ax.plot_surface(T, X, u, cmap="viridis", vmin=0, vmax=1, rstride=1, cstride=1, linewidth=0, antialiased=True)
     # a few time snapshots as black lines on the surface
     for ti in (0, 10, 25, 50, 100):
         ax.plot(np.full_like(x, t[ti]), x, u[ti], color="k", lw=1)

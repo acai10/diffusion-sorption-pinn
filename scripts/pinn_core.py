@@ -28,11 +28,10 @@ from pathlib import Path
 
 import numpy as np
 import torch
+from extract_sample import save_sample
 from scipy.optimize import minimize
 from scipy.stats import qmc
 from tqdm import tqdm
-
-from extract_sample import save_sample
 
 ROOT = Path(__file__).resolve().parent.parent
 DTYPE = torch.float64
@@ -64,18 +63,22 @@ def gradients(y: torch.Tensor, x: torch.Tensor) -> torch.Tensor:
 
 def add_common_args(parser) -> None:
     """Command line options shared by the solution and the discovery script."""
-    parser.add_argument("--sample", type=int, default=0,
-                        help="index of the PDEBench simulation (= dataset seed, 0..9999)")
-    parser.add_argument("--seed", type=int, default=1234,
-                        help="training seed: weight initialisation and point sampling")
+    parser.add_argument(
+        "--sample", type=int, default=0, help="index of the PDEBench simulation (= dataset seed, 0..9999)"
+    )
+    parser.add_argument(
+        "--seed", type=int, default=1234, help="training seed: weight initialisation and point sampling"
+    )
     parser.add_argument("--depth", type=int, default=5, help="number of hidden layers")
     parser.add_argument("--width", type=int, default=50, help="neurons per hidden layer")
     parser.add_argument("--n_adam", type=int, default=5000, help="Adam iterations")
     parser.add_argument("--maxiter", type=int, default=50000, help="max. L-BFGS-B iterations")
-    parser.add_argument("--live", action="store_true",
-                        help="show a live window with loss and error during training (live_plot.py)")
-    parser.add_argument("--live_every", type=int, default=100,
-                        help="refresh interval of the live window in iterations (multiple of 10)")
+    parser.add_argument(
+        "--live", action="store_true", help="show a live window with loss and error during training (live_plot.py)"
+    )
+    parser.add_argument(
+        "--live_every", type=int, default=100, help="refresh interval of the live window in iterations (multiple of 10)"
+    )
 
 
 def load_sample(index: int) -> dict:
@@ -90,15 +93,15 @@ def load_sample(index: int) -> dict:
 def load_problem(sample: int) -> dict:
     """Load one reference simulation and prepare grids the same way the repo examples do."""
     data = load_sample(sample)
-    t_end = float(data["t"][-1])                       # final time in seconds (500)
-    t_hat = data["t"].flatten()[:, None] / t_end       # normalised time t_hat = t / t_end in [0, 1]
-    x = data["x"].flatten()[:, None]                   # depth in m
-    u_ref = data["u"]                                  # reference solution, shape (n_t, n_x) ("Exact" in the repo)
+    t_end = float(data["t"][-1])  # final time in seconds (500)
+    t_hat = data["t"].flatten()[:, None] / t_end  # normalised time t_hat = t / t_end in [0, 1]
+    x = data["x"].flatten()[:, None]  # depth in m
+    u_ref = data["u"]  # reference solution, shape (n_t, n_x) ("Exact" in the repo)
 
     # Full space-time grid as a list of points and the reference values on it
     # ("X_star" and "u_star" in the repo).
     X_mesh, T_mesh = np.meshgrid(x, t_hat)
-    X_grid = np.hstack((X_mesh.flatten()[:, None], T_mesh.flatten()[:, None]))   # columns: x, t_hat
+    X_grid = np.hstack((X_mesh.flatten()[:, None], T_mesh.flatten()[:, None]))  # columns: x, t_hat
     u_grid = u_ref.flatten()[:, None]
 
     # Domain bounds ("lb", "ub" in the repo). Fixed to the true domain instead of the min/max of the
@@ -107,8 +110,18 @@ def load_problem(sample: int) -> dict:
     upper_bound = np.array([1.0, 1.0])
 
     physical_params = {k: float(data[k]) for k in ("D", "por", "rho_s", "k_f", "n_f", "sol")}
-    return dict(sample=sample, t_end=t_end, t_hat=t_hat, x=x, u_ref=u_ref, X_grid=X_grid, u_grid=u_grid,
-                lower_bound=lower_bound, upper_bound=upper_bound, physical_params=physical_params)
+    return dict(
+        sample=sample,
+        t_end=t_end,
+        t_hat=t_hat,
+        x=x,
+        u_ref=u_ref,
+        X_grid=X_grid,
+        u_grid=u_grid,
+        lower_bound=lower_bound,
+        upper_bound=upper_bound,
+        physical_params=physical_params,
+    )
 
 
 def save_results(stem: str, history: dict, **arrays) -> Path:
@@ -135,18 +148,18 @@ class PhysicsInformedNN(ABC):
     learned: tuple = ()
 
     def __init__(self, layers, lower_bound, upper_bound, physical_params, t_end):
-        self.layers = layers                            # e.g. [2, 50, 50, 50, 50, 50, 1]
-        self.lower_bound = to_tensor(lower_bound)       # (x, t_hat) of the domain corner (0, 0)
-        self.upper_bound = to_tensor(upper_bound)       # (x, t_hat) of the domain corner (1, 1)
-        self.physical_params = physical_params          # D, por, rho_s, k_f, n_f, sol
-        self.t_end = t_end                              # final time in seconds
+        self.layers = layers  # e.g. [2, 50, 50, 50, 50, 50, 1]
+        self.lower_bound = to_tensor(lower_bound)  # (x, t_hat) of the domain corner (0, 0)
+        self.upper_bound = to_tensor(upper_bound)  # (x, t_hat) of the domain corner (1, 1)
+        self.physical_params = physical_params  # D, por, rho_s, k_f, n_f, sol
+        self.t_end = t_end  # final time in seconds
 
         # Steps 0.1 + 0.2: build the network and initialise its weights (Xavier).
         # `self.params` collects everything the optimizers update.
         self.weights, self.biases = self.initialize_NN(layers)
         self.params = self.weights + self.biases
         self.history: list = []
-        self.monitor = None                             # optional live plot, set in train()
+        self.monitor = None  # optional live plot, set in train()
 
     # ---- network (copied from the repo, translated to PyTorch) ----------------------
     def initialize_NN(self, layers):
@@ -173,7 +186,7 @@ class PhysicsInformedNN(ABC):
         num_layers = len(self.weights) + 1
 
         # H: activations of the current layer, W / b: weights / biases, Y: network output (names as in the repo)
-        H = 2.0 * (X - self.lower_bound) / (self.upper_bound - self.lower_bound) - 1.0   # Step 0.3: inputs -> [-1, 1]
+        H = 2.0 * (X - self.lower_bound) / (self.upper_bound - self.lower_bound) - 1.0  # Step 0.3: inputs -> [-1, 1]
         for l in range(0, num_layers - 2):
             W = self.weights[l]
             b = self.biases[l]
@@ -195,16 +208,16 @@ class PhysicsInformedNN(ABC):
     def retardation(self, u, k_f, n_f):
         """Freundlich retardation factor R(u) = 1 + (1-por)/por * rho_s * k_f * n_f * u^(n_f-1)."""
         por, rho_s = self.physical_params["por"], self.physical_params["rho_s"]
-        u = torch.clamp(u, min=1e-6)   # the PDEBench generator uses u + 1e-6; clip avoids NaN for u < 0
+        u = torch.clamp(u, min=1e-6)  # the PDEBench generator uses u + 1e-6; clip avoids NaN for u < 0
         return 1 + (1 - por) / por * rho_s * k_f * n_f * u ** (n_f - 1)
 
     def net_f(self, x, t):
         """Residual f = R(u) * u_t_hat - D*T * u_xx  (physical form: u_t = D / R(u) * u_xx)."""
         D, k_f, n_f = self.get_params()
         u = self.net_u(x, t)
-        u_t = gradients(u, t)          # du/dt_hat (t_hat = t / T)
-        u_x = gradients(u, x)          # du/dx
-        u_xx = gradients(u_x, x)       # d2u/dx2
+        u_t = gradients(u, t)  # du/dt_hat (t_hat = t / T)
+        u_x = gradients(u, x)  # du/dx
+        u_xx = gradients(u_x, x)  # d2u/dx2
         f = self.retardation(u, k_f, n_f) * u_t - D * self.t_end * u_xx
         return f
 
@@ -256,7 +269,7 @@ class PhysicsInformedNN(ABC):
         optimizer_Adam = torch.optim.Adam(self.params)
         progress_bar = tqdm(range(n_adam), desc="Adam     ", unit="it")
         try:
-            for iteration in progress_bar:                   # Step 10: repeat
+            for iteration in progress_bar:  # Step 10: repeat
                 # Steps 1-7: forward passes at data and collocation points, residual f, loss
                 loss = self.loss()
                 # Step 8: gradient of the loss w.r.t. the parameters (backpropagation)
@@ -280,7 +293,7 @@ class PhysicsInformedNN(ABC):
             with torch.no_grad():
                 for param in self.params:
                     n = param.numel()
-                    param.copy_(torch.as_tensor(theta[i:i + n]).view_as(param))
+                    param.copy_(torch.as_tensor(theta[i : i + n]).view_as(param))
                     i += n
 
         def loss_and_gradient(theta):
@@ -294,9 +307,12 @@ class PhysicsInformedNN(ABC):
                 param.grad = None
             loss = self.loss()
             loss.backward()
-            gradient = np.concatenate([
-                (param.grad if param.grad is not None else torch.zeros_like(param)).cpu().numpy().ravel()
-                for param in self.params])
+            gradient = np.concatenate(
+                [
+                    (param.grad if param.grad is not None else torch.zeros_like(param)).cpu().numpy().ravel()
+                    for param in self.params
+                ]
+            )
             return loss.item(), gradient.astype(np.float64)
 
         # last accepted parameter vector and number of completed L-BFGS-B iterations
@@ -308,19 +324,28 @@ class PhysicsInformedNN(ABC):
             state["theta"] = np.array(theta, copy=True)
             state["iterations"] += 1
             progress_bar.update(1)
-            self._log(progress_bar, phase=1, iteration=n_adam + state["iterations"],
-                      show=state["iterations"] % 10 == 0)
+            self._log(progress_bar, phase=1, iteration=n_adam + state["iterations"], show=state["iterations"] % 10 == 0)
 
-        try:                                                 # Step 11: stops at maxiter/maxfun or convergence
-            result = minimize(loss_and_gradient, state["theta"], jac=True, method="L-BFGS-B", callback=callback,
-                           options={"maxiter": maxiter,
-                                    "maxfun": 50000,
-                                    "maxcor": 50,
-                                    "maxls": 50,
-                                    "ftol": 1.0 * np.finfo(float).eps})
+        try:  # Step 11: stops at maxiter/maxfun or convergence
+            result = minimize(
+                loss_and_gradient,
+                state["theta"],
+                jac=True,
+                method="L-BFGS-B",
+                callback=callback,
+                options={
+                    "maxiter": maxiter,
+                    "maxfun": 50000,
+                    "maxcor": 50,
+                    "maxls": 50,
+                    "ftol": 1.0 * np.finfo(float).eps,
+                },
+            )
             set_parameter_vector(result.x)
             progress_bar.close()
-            print(f"L-BFGS-B finished: {result.message} (iterations: {result.nit}, function evaluations: {result.nfev})")
+            print(
+                f"L-BFGS-B finished: {result.message} (iterations: {result.nit}, function evaluations: {result.nfev})"
+            )
         except KeyboardInterrupt:
             set_parameter_vector(state["theta"])
             progress_bar.close()
@@ -340,6 +365,6 @@ class PhysicsInformedNN(ABC):
         out = []
         with torch.no_grad():
             for i in range(0, len(X_points), chunk):
-                X = to_tensor(X_points[i:i + chunk])
+                X = to_tensor(X_points[i : i + chunk])
                 out.append(self.net_u(X[:, 0:1], X[:, 1:2]).cpu().numpy())
         return np.vstack(out)

@@ -289,6 +289,9 @@ points). Both are part of the result file name, so runs with a different sample 
 (a run with the same values does). `plot_results.py` / `animate.py` need no changes: they only read the result file. A sample that has not been
 extracted yet is read from the HDF5 file automatically.
 
+**Code style.** The code is formatted and linted with [ruff](https://docs.astral.sh/ruff/) (dev dependency,
+settings in `pyproject.toml`): `uv run ruff format scripts` and `uv run ruff check scripts`.
+
 ### How the scripts map to the repo
 
 | Here | Original code in the PINNs repo |

@@ -60,8 +60,9 @@ def main() -> None:
     fig_dir = ROOT / "figures"
     fig_dir.mkdir(exist_ok=True)
     fig, (ax0, ax1) = plt.subplots(1, 2, figsize=(11, 4))
-    im = ax0.imshow(u.T, origin="upper", aspect="auto", cmap="viridis",
-                    extent=[t[0], t[-1], x[-1], x[0]], vmin=0, vmax=1)
+    im = ax0.imshow(
+        u.T, origin="upper", aspect="auto", cmap="viridis", extent=[t[0], t[-1], x[-1], x[0]], vmin=0, vmax=1
+    )
     fig.colorbar(im, ax=ax0, label="concentration u(t, x)")
     ax0.set_xlabel("time t [s]")
     ax0.set_ylabel("depth x [m]")

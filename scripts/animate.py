@@ -23,7 +23,7 @@ from pathlib import Path
 
 import matplotlib
 
-matplotlib.use("Agg")                                   # render off-screen
+matplotlib.use("Agg")  # render off-screen
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.animation import FFMpegWriter
@@ -45,30 +45,44 @@ def main() -> None:
 
     result = np.load(args.result)
     mode = str(result["mode"])
-    x, t, u_ref, u_pred = result["x"], result["t"], result["u_ref"], result["u_pred"]       # u_*: (n_t, n_x)
+    x, t, u_ref, u_pred = result["x"], result["t"], result["u_ref"], result["u_pred"]  # u_*: (n_t, n_x)
     err = np.abs(u_pred - u_ref)
     rel_err_t = np.linalg.norm(u_pred - u_ref, axis=1) / np.linalg.norm(u_ref, axis=1)
 
     # ---- subtitle ---------------------------------------------------------------------
     if mode == "discovery":
-        parts = [f"{n}: learned {float(result['final_' + n]):.3g} (true {float(result['true_' + n]):.3g})"
-                 for n in map(str, result["learn"])]
+        parts = [
+            f"{n}: learned {float(result['final_' + n]):.3g} (true {float(result['true_' + n]):.3g})"
+            for n in map(str, result["learn"])
+        ]
         subtitle = f"Data-driven discovery, {float(result['noise']) * 100:g} % noise  |  " + ",  ".join(parts)
     else:
         subtitle = "Data-driven solution (forward problem)"
-    subtitle += f"  |  sample {int(result['sample'])}, seed {int(result['seed'])}, rel. $L_2$ error {float(result['error_u']):.2e}"
+    subtitle += (
+        f"  |  sample {int(result['sample'])}, seed {int(result['seed'])}, "
+        f"rel. $L_2$ error {float(result['error_u']):.2e}"
+    )
 
     # ---- figure -----------------------------------------------------------------------
     fig = plt.figure(figsize=(12, 6.4))
-    gs = fig.add_gridspec(2, 4, width_ratios=[1, 1, 1, 2.4], height_ratios=[1, 0.04],
-                          left=0.07, right=0.97, top=0.82, bottom=0.12, wspace=0.25, hspace=0.35)
+    gs = fig.add_gridspec(
+        2,
+        4,
+        width_ratios=[1, 1, 1, 2.4],
+        height_ratios=[1, 0.04],
+        left=0.07,
+        right=0.97,
+        top=0.82,
+        bottom=0.12,
+        wspace=0.25,
+        hspace=0.35,
+    )
     ax_ref, ax_pred, ax_err = (fig.add_subplot(gs[0, j]) for j in range(3))
     ax_prof = fig.add_subplot(gs[0, 3], sharey=ax_ref)
 
     def soil_column(ax, data, title, **kw):
         """One cross-section: a single column of cells, surface (x = 0) at the top."""
-        im = ax.imshow(data[:, None], extent=[0, 1, x.max(), x.min()], aspect="auto",
-                       interpolation="nearest", **kw)
+        im = ax.imshow(data[:, None], extent=[0, 1, x.max(), x.min()], aspect="auto", interpolation="nearest", **kw)
         ax.set_title(title, fontsize=11)
         ax.set_xticks([])
         return im
@@ -80,8 +94,8 @@ def main() -> None:
     ax_pred.tick_params(labelleft=False)
     ax_err.tick_params(labelleft=False)
 
-    line_ref, = ax_prof.plot(u_ref[0], x, "b-", linewidth=2, label="Reference")
-    line_pred, = ax_prof.plot(u_pred[0], x, "r--", linewidth=2, label="PINN")
+    (line_ref,) = ax_prof.plot(u_ref[0], x, "b-", linewidth=2, label="Reference")
+    (line_pred,) = ax_prof.plot(u_pred[0], x, "r--", linewidth=2, label="PINN")
     ax_prof.set_xlim(-0.02, 1.02)
     ax_prof.set_xlabel("concentration u")
     ax_prof.set_title("Profile", fontsize=11)
@@ -109,8 +123,9 @@ def main() -> None:
     # ---- render -----------------------------------------------------------------------
     out = ROOT / "figures" / f"{Path(args.result).stem}.mp4"
     out.parent.mkdir(exist_ok=True)
-    writer = FFMpegWriter(fps=args.fps, codec="libx264",
-                          extra_args=["-pix_fmt", "yuv420p", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"])
+    writer = FFMpegWriter(
+        fps=args.fps, codec="libx264", extra_args=["-pix_fmt", "yuv420p", "-vf", "pad=ceil(iw/2)*2:ceil(ih/2)*2"]
+    )
     with writer.saving(fig, str(out), dpi=args.dpi):
         for k in tqdm(range(len(t)), desc="Rendering", unit="frame"):
             update(k)

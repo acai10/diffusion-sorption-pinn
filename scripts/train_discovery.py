@@ -27,9 +27,7 @@ import time
 
 import numpy as np
 import torch
-
-from pinn_core import (DEVICE, ROOT, PhysicsInformedNN, add_common_args, load_problem, save_results,
-                       set_seed, to_tensor)
+from pinn_core import DEVICE, ROOT, PhysicsInformedNN, add_common_args, load_problem, save_results, set_seed, to_tensor
 
 LEARN_CHOICES = {"D": ("D",), "D_kf": ("D", "k_f"), "D_kf_nf": ("D", "k_f", "n_f")}
 
@@ -67,12 +65,10 @@ class PINNDiscovery(PhysicsInformedNN):
     def loss_terms(self):
         u_pred = self.net_u(self.x_data, self.t_data)
         residual = self.net_f(self.x_data, self.t_data)
-        return {"data": torch.mean((self.u_data - u_pred) ** 2),
-                "physics": torch.mean(residual ** 2)}
+        return {"data": torch.mean((self.u_data - u_pred) ** 2), "physics": torch.mean(residual**2)}
 
 
 if __name__ == "__main__":
-
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_common_args(parser)
     parser.add_argument("--learn", choices=LEARN_CHOICES, default="D", help="which parameters are unknown")
@@ -86,7 +82,7 @@ if __name__ == "__main__":
     learn = LEARN_CHOICES[args.learn]
 
     problem = load_problem(args.sample)
-    t_hat, x, u_ref = problem["t_hat"], problem["x"], problem["u_ref"]     # u_ref has shape (n_t, n_x)
+    t_hat, x, u_ref = problem["t_hat"], problem["x"], problem["u_ref"]  # u_ref has shape (n_t, n_x)
     X_grid, u_grid = problem["X_grid"], problem["u_grid"]
     physical_params, t_end = problem["physical_params"], problem["t_end"]
 
@@ -103,30 +99,35 @@ if __name__ == "__main__":
     # noise recipe of the Navier-Stokes identification example
     u_data = u_data + noise * np.std(u_data) * np.random.randn(u_data.shape[0], u_data.shape[1])
 
-    model = PINNDiscovery(X_data, u_data, layers, problem["lower_bound"], problem["upper_bound"],
-                          physical_params, t_end, learn)
-
+    model = PINNDiscovery(
+        X_data, u_data, layers, problem["lower_bound"], problem["upper_bound"], physical_params, t_end, learn
+    )
 
     # Optional live window (--live): loss, error against the reference and learned parameters.
     # The error is evaluated on every 8th grid point to keep the refresh cheap.
     monitor = None
     if args.live:
         from live_plot import LivePlot
-        monitor = LivePlot(X_grid[::8], u_grid[::8], learned=learn, true_values=physical_params,
-                           every=args.live_every,
-                           title=f"Data-driven discovery ({args.learn}, noise {noise:g}), "
-                                 f"sample {args.sample}, seed {args.seed}")
+
+        monitor = LivePlot(
+            X_grid[::8],
+            u_grid[::8],
+            learned=learn,
+            true_values=physical_params,
+            every=args.live_every,
+            title=f"Data-driven discovery ({args.learn}, noise {noise:g}), sample {args.sample}, seed {args.seed}",
+        )
 
     start_time = time.time()
     history = model.train(args.n_adam, args.maxiter, monitor)
     elapsed = time.time() - start_time
-    print('Training time: %.4f' % (elapsed))
+    print("Training time: %.4f" % (elapsed))
 
     # Step 12: prediction on the full grid; Step 13: errors of u and of the learned parameters
     u_pred = model.predict(X_grid)
 
     error_u = np.linalg.norm(u_grid - u_pred, 2) / np.linalg.norm(u_grid, 2)
-    print('Error u: %e' % (error_u))
+    print("Error u: %e" % (error_u))
 
     # Learned parameters vs. truth, relative error in percent (like error_lambda_2 in the repo)
     learned_values, true_values, errors_percent = {}, {}, {}
@@ -136,21 +137,32 @@ if __name__ == "__main__":
         if name in learn:
             learned_values[name] = value
             errors_percent[name] = np.abs(value - true_values[name]) / true_values[name] * 100
-            print('%s: learned %.6e, true %.6e, error %.5f%%'
-                  % (name, value, true_values[name], errors_percent[name]))
+            print("%s: learned %.6e, true %.6e, error %.5f%%" % (name, value, true_values[name], errors_percent[name]))
 
     u_pred_grid = u_pred.reshape(u_ref.shape)
 
     stem = f"discovery_sample{args.sample}_seed{args.seed}_{args.learn}_noise{noise:g}"
-    save_results(stem, history,
-                 mode="discovery", sample=args.sample, seed=args.seed, layers=np.array(layers),
-                 learn=np.array(learn), noise=noise,
-                 x=x.ravel(), t=t_hat.ravel() * t_end, u_ref=u_ref, u_pred=u_pred_grid,
-                 X_train=np.hstack((X_data[:, 0:1], X_data[:, 1:2] * t_end)),   # (x, t in s)
-                 error_u=error_u, training_time=elapsed, device=str(DEVICE),
-                 **{f"final_{k}": v for k, v in learned_values.items()},
-                 **{f"true_{k}": v for k, v in true_values.items()},
-                 **{f"error_{k}": v for k, v in errors_percent.items()})
+    save_results(
+        stem,
+        history,
+        mode="discovery",
+        sample=args.sample,
+        seed=args.seed,
+        layers=np.array(layers),
+        learn=np.array(learn),
+        noise=noise,
+        x=x.ravel(),
+        t=t_hat.ravel() * t_end,
+        u_ref=u_ref,
+        u_pred=u_pred_grid,
+        X_train=np.hstack((X_data[:, 0:1], X_data[:, 1:2] * t_end)),  # (x, t in s)
+        error_u=error_u,
+        training_time=elapsed,
+        device=str(DEVICE),
+        **{f"final_{k}": v for k, v in learned_values.items()},
+        **{f"true_{k}": v for k, v in true_values.items()},
+        **{f"error_{k}": v for k, v in errors_percent.items()},
+    )
 
     if monitor is not None:
         monitor.finish(ROOT / "figures" / f"{stem}_training.png")
