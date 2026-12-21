@@ -3,7 +3,7 @@
 Panels
     1. Loss       - total loss and every loss term (log scale)
     2. Error      - relative L2 error of the prediction against the reference solution (in %)
-    3. Parameters - relative error |learned - true| / true of each learned parameter in % (discovery only)
+    3. Parameters - learned / true value of each learned parameter (discovery only)
 
 The reference solution is used here only for monitoring. It never enters the loss.
 The window is refreshed every `every` iterations (predicting on the evaluation grid costs time).
@@ -78,7 +78,7 @@ class LivePlot:
         X_eval      points (x, t_hat) at which the error is evaluated, shape (N, 2)
         u_eval      reference values at these points, shape (N, 1)
         learned     names of the learned parameters, e.g. ("D", "k_f"); empty for the solution problem
-        true_values dict with the true parameter values (for the relative parameter error)
+        true_values dict with the true parameter values (for the ratio learned / true)
         every       refresh interval in iterations
         interactive False: no window, used by plot_training.py to animate a finished run
         """
@@ -118,15 +118,25 @@ class LivePlot:
         (self.error_line,) = ax_error.plot([], [], color=INK, linewidth=2, marker="o", markersize=4)
         self.error_text = value_label(ax_error)
 
-        # Panel 3 (discovery): relative parameter error in percent, like panel 2. The legend shows the
-        # current learned value next to the true one, the title line the current error.
+        # Panel 3 (discovery): learned / true value, 1 = correct. The legend shows the current
+        # learned value next to the true one, the title line the deviation in percent (+ = too high).
         self.param_lines = {}
-        self.learned_values = {name: [] for name in learned}  # raw learned values, for the legend
         if learned:
             ax_param = self.axes[2]
-            style_axes(ax_param, "Relative parameter error")
-            ax_param.yaxis.set_major_locator(LogLocator(base=10))  # spans several decades: one tick per decade
-            ax_param.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{100 * v:g} %"))
+            style_axes(ax_param, "Learned / true value")
+            ax_param.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+            ax_param.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+            ax_param.axhline(1.0, color=INK_MUTED, linestyle="--", linewidth=1)
+            ax_param.text(
+                0.01,
+                1.0,
+                "true value",
+                transform=blended_transform_factory(ax_param.transAxes, ax_param.transData),
+                ha="left",
+                va="top",
+                fontsize=9,
+                color=INK_MUTED,
+            )
             for name, color in zip(learned, SERIES):
                 (self.param_lines[name],) = ax_param.plot(
                     [], [], color=color, linewidth=2, marker="o", markersize=4, label=name
@@ -171,9 +181,7 @@ class LivePlot:
         self.errors.append(error)
         for name, value in entry.items():
             if name in self.params:
-                true = self.true_values[name]
-                self.learned_values[name].append(value)
-                self.params[name].append(max(abs(value - true) / true, 1e-6))  # floor keeps the log axis finite
+                self.params[name].append(value / self.true_values[name])
             else:
                 self.losses.setdefault(name, []).append(value)
 
@@ -208,13 +216,19 @@ class LivePlot:
         for name, line in self.param_lines.items():
             line.set_data(self.iterations, self.params[name])
         if self.learned:
-            # legend: "D = 0.000503 (true 0.0005)"; title line: "D 0.60 %" (relative error)
+            # legend: "D = 0.000503 (true 0.0005)"; title line: "D +0.60 %" (deviation from the true value)
             for text, name in zip(self.param_legend.get_texts(), self.learned):
-                text.set_text(f"{name} = {self.learned_values[name][-1]:.3g}  (true {self.true_values[name]:.3g})")
-            self.param_text.set_text("   ".join(f"{name} {100 * self.params[name][-1]:.2f} %" for name in self.learned))
+                learned_value = self.params[name][-1] * self.true_values[name]
+                text.set_text(f"{name} = {learned_value:.3g}  (true {self.true_values[name]:.3g})")
+            self.param_text.set_text(
+                "   ".join(f"{name} {100 * (self.params[name][-1] - 1):+.2f} %" for name in self.learned)
+            )
         for ax in self.axes:
             ax.relim()
             ax.autoscale_view(scalex=False)
+            if ax is not self.axes[0] and ax is not self.axes[1]:  # parameter panel: always show 1
+                low, high = ax.get_ylim()
+                ax.set_ylim(min(low, 0.8), max(high, 1.25))
             ax.set_xlim(0, max(iteration, self.every) * 1.03)  # x always from 0 to the current iteration
 
         if draw and self.interactive:

@@ -205,7 +205,7 @@ diffusion_sorption_pinn/
     └── plotting/
         ├── live_plot.py         live window during training (--live): loss, error, learned parameters
         ├── plot_training.py     MP4 + GIF of the training (the live window replayed from a result file)
-        ├── plot_results.py      static figure: heatmap, slices, loss, L2 error over t, parameter error
+        ├── plot_results.py      static figure: heatmap, slices, loss, L2 error over t, learned vs. true parameters
         ├── animate.py           MP4 + GIF: soil cross-section, reference vs. PINN, error over time
         └── plot_3d.py           3D surface plot of an extracted sample
 ```
@@ -274,7 +274,7 @@ Useful options: `--n_adam` (default 5000), `--maxiter` (L-BFGS-B, default 50000,
 or `--n_data` (B, paper: $N_u$).
 
 **Live monitor.** With `--live` a window opens during training and shows the loss terms, the relative $L_2$ error
-against the reference solution and, for (B), the relative error of every learned parameter in % (legend: learned and true value); the title shows the
+against the reference solution and, for (B), learned / true value of every learned parameter; the title shows the
 elapsed training time. It is refreshed every
 `--live_every` iterations (default 100); close the window at the end to exit, or add `--live_close` to close it
 automatically (useful when several runs are started one after another). The reference is used only for this
