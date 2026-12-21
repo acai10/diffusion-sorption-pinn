@@ -16,6 +16,7 @@ from pathlib import Path
 import matplotlib.gridspec as gridspec
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,11 +112,19 @@ def main() -> None:
     if mode == "discovery":
         for name in [str(n) for n in result["learn"]]:
             true = float(result[f"true_{name}"])
-            ax.semilogy(iteration, result[f"history_{name}"] / true, label=f"{name} (true: {true:g})")
+            learned = float(result[f"final_{name}"])
+            error = float(result[f"error_{name}"])  # relative error in percent
+            label = f"{name}: learned {learned:.4g}, true {true:.4g} (error {error:.2f} %)"
+            ax.semilogy(iteration, result[f"history_{name}"] / true, label=label)
+        if (phase == 1).any():
+            ax.axvline(iteration[phase == 1][0], color="gray", linestyle=":")
         ax.axhline(1.0, color="k", linestyle="--", linewidth=1)
+        ax.yaxis.set_major_locator(LogLocator(base=10, subs=(1.0, 2.0, 5.0)))
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))  # 1, 2, 5 instead of 10^0, ...
+        ax.yaxis.set_minor_formatter(NullFormatter())
         ax.set_ylabel("learned / true value")
         ax.set_xlabel("iteration")
-        ax.legend(frameon=False, fontsize=8)
+        ax.legend(frameon=True, framealpha=0.9, edgecolor="none", fontsize=8)
     else:
         ax.plot(t, np.linalg.norm(u_ref - u_pred, axis=1) / np.linalg.norm(u_ref, axis=1), "k-")
         ax.set_ylabel("relative $L_2$ error at time $t$")

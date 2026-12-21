@@ -104,7 +104,8 @@ class LivePlot:
         (self.error_line,) = ax_error.plot([], [], color=INK, linewidth=2, marker="o", markersize=4)
         self.error_text = value_label(ax_error)
 
-        # Panel 3 (discovery): learned / true value, 1 = correct
+        # Panel 3 (discovery): learned / true value, 1 = correct. The legend shows the current
+        # learned value next to the true one, the title line the current ratio.
         self.param_lines = {}
         if learned:
             ax_param = self.axes[2]
@@ -126,14 +127,15 @@ class LivePlot:
                 (self.param_lines[name],) = ax_param.plot(
                     [], [], color=color, linewidth=2, marker="o", markersize=4, label=name
                 )
-            ax_param.legend(
-                loc="lower left",
-                bbox_to_anchor=(0, 1.0),
-                ncol=len(learned),
-                frameon=False,
+            self.param_legend = ax_param.legend(
+                loc="upper right",
+                bbox_to_anchor=(1.0, 0.92),  # below the "Adam | L-BFGS-B" labels
+                frameon=True,
+                framealpha=0.9,
+                edgecolor="none",
                 fontsize=9,
-                borderaxespad=0.2,
             )
+            self.param_text = value_label(ax_param)
 
         plt.show(block=False)
 
@@ -188,6 +190,12 @@ class LivePlot:
         self.loss_text.set_text(f"{self.losses['loss'][-1]:.2e}")  # current total loss
         for name, line in self.param_lines.items():
             line.set_data(self.iterations, self.params[name])
+        if self.learned:
+            # legend: "D = 5.10e-04 (true 5.00e-04)"; title line: "D 1.02  k_f 0.98" (learned / true)
+            for text, name in zip(self.param_legend.get_texts(), self.learned):
+                learned_value = self.params[name][-1] * self.true_values[name]
+                text.set_text(f"{name} = {learned_value:.3g}  (true {self.true_values[name]:.3g})")
+            self.param_text.set_text("   ".join(f"{name} {self.params[name][-1]:.3f}" for name in self.learned))
         for ax in self.axes:
             ax.relim()
             ax.autoscale_view(scalex=False)

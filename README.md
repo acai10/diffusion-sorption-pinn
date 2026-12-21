@@ -195,7 +195,7 @@ diffusion_sorption_pinn/
 │   ├── 1D_diff-sorp_NA_NA.h5    full PDEBench file (4.2 GB)
 │   └── diff_sorp_sample0.npz    one extracted simulation (created on demand for other samples)
 ├── results/                     written by the training scripts (one .npz per run)
-├── figures/                     plots and MP4 animations
+├── figures/                     plots and animations (MP4 + GIF)
 └── scripts/
     ├── inspect_dataset.py       print the HDF5 structure and a summary of the samples
     ├── extract_sample.py        extract one simulation to .npz and plot it
@@ -205,13 +205,13 @@ diffusion_sorption_pinn/
     ├── train_discovery.py       (B) data-driven discovery
     ├── live_plot.py             live window during training (--live): loss, error, learned parameters
     ├── plot_results.py          static figure of a result (heatmap, slices, loss / parameter curves)
-    └── animate.py               MP4: soil cross-section, reference vs. PINN prediction
+    └── animate.py               MP4 + GIF: soil cross-section, reference vs. PINN, error over time
 ```
 
 ## 6. Usage
 
 Dependencies are managed with [uv](https://docs.astral.sh/uv/) (`torch`, `scipy`, `tqdm`, `numpy`, `h5py`,
-`matplotlib`). The MP4 export needs `ffmpeg` (`brew install ffmpeg`).
+`matplotlib`). The MP4 and GIF export needs `ffmpeg` (`brew install ffmpeg`).
 
 ```bash
 cd diffusion_sorption_pinn
@@ -241,10 +241,10 @@ uv run scripts/train_solution.py
 uv run scripts/train_discovery.py
 #   -> results/discovery_sample0_seed1234_D_noise0.npz
 
-# static figure and MP4 animation from any result file
+# static figure and animation (MP4 + GIF) from any result file
 uv run scripts/plot_results.py results/solution_sample0_seed1234.npz          # -> figures/solution_sample0_seed1234.png
-uv run scripts/animate.py      results/solution_sample0_seed1234.npz          # -> figures/solution_sample0_seed1234.mp4
-uv run scripts/animate.py      results/discovery_sample0_seed1234_D_noise0.npz   # --fps 20 --dpi 150
+uv run scripts/animate.py      results/solution_sample0_seed1234.npz          # -> figures/solution_sample0_seed1234.mp4 / .gif
+uv run scripts/animate.py      results/discovery_sample0_seed1234_D_noise0.npz   # --format mp4|gif|both --fps 20 --dpi 150
 
 # all options
 uv run scripts/train_solution.py --help
@@ -291,6 +291,12 @@ extracted yet is read from the HDF5 file automatically.
 
 **Code style.** The code is formatted and linted with [ruff](https://docs.astral.sh/ruff/) (dev dependency,
 settings in `pyproject.toml`): `uv run ruff format scripts` and `uv run ruff check scripts`.
+
+**Animation.** `animate.py` works for both problems and writes an MP4 and a GIF (`--format` selects one of them).
+Panels: reference and PINN prediction as soil columns, the signed error PINN − reference (red: PINN too high,
+blue: too low), the current profile $u(x)$ and the relative $L_2$ error over time with a marker at the current time.
+The error colour scale is the 99th percentile of |error| without $t = 0$: there, initial and surface value do not
+match, and the few large errors at that corner would otherwise wash out every later frame. Larger values are clipped.
 
 ### How the scripts map to the repo
 
