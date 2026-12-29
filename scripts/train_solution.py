@@ -12,7 +12,7 @@ The PDE and all of its parameters are known. The network only sees
 and the physics residual f at n_collocation collocation points. The reference solution is used
 only for the initial values and for the final error, never for training.
 
-    loss = MSE_initial + MSE_boundary + MSE_physics       (paper: MSE_0 + MSE_b + MSE_f; README, Sec. 3 (A))
+    loss = MSE_initial + MSE_boundary + MSE_physics       (paper: MSE_0 + MSE_b + MSE_f; README, "Loss" (A))
 
 Usage:
     uv run scripts/train_solution.py [--sample 0] [--seed 1234] [--n_adam 5000] [--maxiter 50000]

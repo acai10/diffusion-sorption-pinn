@@ -16,7 +16,7 @@ Deliberate differences to the original (TensorFlow 1) code:
   * float64 instead of float32: L-BFGS-B is sensitive to round-off once the loss is small.
   * Time is rescaled to t_hat = t / T in [0, 1]. The equation then reads
         R(u) * u_t_hat - (D * T) * u_xx = 0,   with D * T = 0.25,
-    which keeps the loss terms on a similar scale (see README, Sec. 3).
+    which keeps the loss terms on a similar scale (see README, "Residual").
   * u is clipped at 1e-6 inside R(u): the network may return small negative values,
     and (negative)^(n_f - 1) would be NaN.
 """

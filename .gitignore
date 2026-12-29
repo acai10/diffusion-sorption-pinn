@@ -3,7 +3,7 @@
 __pycache__/
 *.py[cod]
 
-# Full PDEBench file (~4.2 GB); download instructions in README.md, Sec. 6
+# Full PDEBench file (~4.2 GB); download instructions in README.md, section "Data"
 data/*.h5
 
 # OS / editor files

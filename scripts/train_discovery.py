@@ -8,7 +8,7 @@ The PDE form is known, but its parameters are not. They become trainable variabl
 network weights, and the network is fitted to scattered measurements of u inside the domain
 (no separate initial/boundary data). The collocation points are the same as the data points.
 
-    loss = MSE_data + MSE_physics       (paper: MSE_u + MSE_f; README, Sec. 3 (B))
+    loss = MSE_data + MSE_physics       (paper: MSE_u + MSE_f; README, "Loss" (B))
 
 --learn selects which parameters are unknown (true values in brackets):
     D         diffusion coefficient D                     (5.0e-4)
